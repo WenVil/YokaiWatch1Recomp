@@ -22,15 +22,16 @@
 
 | 游戏版本与地区 | Title ID | Main Build ID（前 16 位） | 支持状态 | 内置文本 / Mod 支持 |
 |---|---|---|---|---|
-| **妖怪手表 1（Nintendo Switch 日版 v1.3.0）** | `0100C0000CEEA000` | `B6E172353E696E65` | **✅ 已实测验证** | 遵循游戏原始数据语言（默认 `game_lang = auto`）+ `mods/` LayeredFS 覆盖层 |
-| **其他版本（`v1.0.0`、`v1.4.0+` 等）** | `0100C0000CEEA000` | 运行时特征自动定位 | **✅ 全版本通配地址解析** | 基于特征扫描自动定位符号偏移，适配跨版本构建 |
+| **妖怪手表 1（Nintendo Switch 日版 v1.3.0）** | `0100C0000CEEA000` | `B6E172353E696E65` | **✅ 已实测验证（完整 60 FPS）** | 遵循游戏原始数据语言（默认 `game_lang = auto`）+ `mods/` LayeredFS 覆盖层 |
+| **妖怪手表 1（Nintendo Switch 日版 v1.4.0）** | `0100C0000CEEA000` | `7F35BDFC5DE46CF1` | **✅ 已实测验证（完整 60 FPS）** | 遵循游戏原始数据语言（默认 `game_lang = auto`）+ `mods/` LayeredFS 覆盖层 |
+| **其他版本（`v1.0.0` 等）** | `0100C0000CEEA000` | 运行时特征自动定位 | **✅ 全版本通配地址解析** | 基于特征扫描自动定位符号偏移，适配跨版本构建（保持原版 30 FPS） |
 
 ---
 
 ## 主要特性
 
 - **OpenGL 4.5 硬件渲染、透镜修复、独显首选与高分辨率超采样**：使用虚拟 `1920x1080` 帧缓冲并支持内部分辨率超采样（`res_scale`：`1x` 1080p / `1.5x` 1620p / `2x` 4K 2160p），导出 `NvOptimusEnablement` / `AmdPowerXpressRequestHighPerformance` 自动优先调度独立显卡；采用全版本通用的纯 OpenGL 状态机修复妖怪手表搜索透镜缺陷（自动追踪打包 `D24S8` 离屏模板漏清并抑制模板写入阶段的 AlphaTest，彻底消除奇偶帧闪烁与 ~38° 斜向矩形挖空，兼容所有游戏版本）；支持窗口 / 无边框全屏 / 独占全屏（`window_mode`）、`16:9` 等比或铺满拉伸（`aspect_mode`）及多档垂直同步（`mailbox` / `fifo` / `immediate`）。
-- **原生 60 帧模式（带跟随镜头平滑修复）与实时倍速（`1.0x` ~ `3.0x`）**：针对 Switch 日版 `v1.3.0` 原生解锁 **60 FPS**（默认开启，可在启动器或 `F1` 显示设置中随时热切换回原版 `30 FPS`，`fps_mode`），并内置 3D 跟随相机平滑插值修复；未验证版本自动安全维持 `30 FPS`。支持按 **`F3`** 或设置随时切换 `1.0x` / `1.5x` / `2.0x` / `3.0x` 倍速（`game_speed`），可与 60 帧直接叠加并保持过场影片自动回归 `1.0x`。
+- **原生 60 帧模式（带跟随镜头平滑修复）与实时倍速（`1.0x` ~ `3.0x`）**：同时为 Switch 日版 **`v1.3.0` (`B6E172353E696E65`) 与 `v1.4.0` (`7F35BDFC5DE46CF1`)** 原生解锁 **60 FPS**（默认开启，可在启动器或 `F1` 显示设置中随时热切换回原版 `30 FPS`，`fps_mode`），并内置 3D 跟随相机平滑插值修复；未验证版本自动安全维持 `30 FPS`。支持按 **`F3`** 或设置随时切换 `1.0x` / `1.5x` / `2.0x` / `3.0x` 倍速（`game_speed`），可与 60 帧直接叠加并保持过场影片自动回归 `1.0x`。
 - **LayeredFS Mod 覆盖层（`mods/`，原生兼容多语言翻译补丁）**：基于通用 Switch RomFS LayeredFS 挂载机制，无需为单一语种单独适配，放入 `mods/<Mod名称>/romfs/` 即可即插即用（社区已实测**英文补丁**与**西班牙语补丁**均正常运行，同样支持法语、意大利语、民间中文补丁及改模包），增删或切换 Mod 无需重新编译游戏代码。
 - **五国语言高 DPI 启动器与 `F1` 实时覆盖菜单**：启动前端与游戏内设置菜单（`F1` 或手柄 `Minus + Plus`）均完整支持 **简体中文 / 繁體中文 / English / 日本語 / 한국어** 高 DPI 无缺字渲染（加载 Windows ClearType/DirectWrite 系统字体与开源 OFL 字体）。
 - **手柄 / 键鼠 / 触摸全面适配**：提供 Nintendo Switch 物理键位与 Xbox 字母键位预设（注意：`Xbox` 仅重映射手柄输入布局，不会替换游戏内显示的 Switch 按键图标），支持全按键自定义、手柄震动强度调节（`rumble_strength`）以及鼠标点击直接映射触屏交互；设置保存在 `yokaiwatch1.ini`。
@@ -51,14 +52,14 @@
 
 ### 第 1 步：下载并完整解压发行包
 
-从 [WenVil/YokaiWatch1Recomp Releases](https://github.com/WenVil/YokaiWatch1Recomp/releases) 页面（`https://github.com/WenVil/YokaiWatch1Recomp`）下载最新发行包 **`YokaiWatch1Recomp-v1.0.0-beta2-windows.zip`**。
+从 [WenVil/YokaiWatch1Recomp Releases](https://github.com/WenVil/YokaiWatch1Recomp/releases) 页面（`https://github.com/WenVil/YokaiWatch1Recomp`）下载最新发行包 **`YokaiWatch1Recomp-v1.0.0-beta3-windows.zip`**。
 
 > [!WARNING]
 > **务必先将整个 `.zip` 压缩包完整解压到可写的本地目录**（如 `D:\Games\YokaiWatch1Recomp\`），再进入解压目录双击 **`YokaiWatch1Recomp.exe`**。  
 > **切勿直接在 Windows 压缩包预览界面中双击 `.exe`**——程序需要读取同目录下的 DLL、`zig/`、`helper/yw1gen/`、`gamelib-src/` 与字体资源。
 
 > [!TIP]
-> **从 `v1.0.0-beta1` 覆盖升级（免重编译）**：`v1.0.0-beta2` 保持与 `beta1` 完全一致的 `GAMELIB_ID` 二进制兼容接口，老玩家直接解压新版本文件覆盖原目录即可无缝升级，直接复用已有 `yw1game_<build16>.dll` 无需重新编译游戏模块。
+> **从 `v1.0.0-beta1` / `v1.0.0-beta2` 覆盖升级**：`v1.0.0-beta3` 保持了 `runtime/cpu.h` ABI 不变并对 **日版 `v1.3.0`** 继续兼容旧版 `680b5f5a53fb5c53-B6E172353E696E65`，因此 **`v1.3.0` 用户可直接解压覆盖原目录无缝升级，无需重编译 `yw1game_B6E172353E696E65.dll`**。此前已在 `beta1`/`beta2` 编译过 **日版 `v1.4.0`** 的用户，首次启动会自动重编一次以注入 60 FPS 跟随相机修复钩子（`0x198968`）。
 
 ### 第 2 步：准备合法提取的 `exefs` 与 `romfs` 文件夹
 
@@ -136,7 +137,7 @@ mods/en_patch/0100C0000CEEA000/romfs/...
 | `RECOMPLAUNCHER_MODE` | 指定启动模式（`build` / `play` / `launcher`）。 |
 | `RECOMPLAUNCHER_DATA` / `LARECOMP_DATA_ROOT` | 指定用户数据目录（包含 `yokaiwatch1.ini`、`save/`、`mods/`、`.gamebuild/`）。 |
 | `RECOMPLAUNCHER_PAD` | 覆盖初始手柄映射预设（`nintendo` / `xbox` / `playstation`）。 |
-| `YW1_EXP_60FPS` | 强制锁定帧率模式（`1` = 日版 `v1.3.0` 原生 60 FPS，`0` = 原版 30 FPS）；优先级高于 `yokaiwatch1.ini` 中的 `fps_mode`。 |
+| `YW1_EXP_60FPS` | 强制锁定帧率模式（`1` = 日版 `v1.3.0` / `v1.4.0` 原生 60 FPS，`0` = 原版 30 FPS）；优先级高于 `yokaiwatch1.ini` 中的 `fps_mode`。 |
 
 ---
 

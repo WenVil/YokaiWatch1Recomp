@@ -1,6 +1,6 @@
 # Building YokaiWatch1Recomp on Windows
 
-`YokaiWatch1Recomp` ([WenVil/YokaiWatch1Recomp](https://github.com/WenVil/YokaiWatch1Recomp)) targets **Windows 10 / 11 (x86-64)** using **MSYS2 UCRT64** (`clang` + `lld` + **OpenGL 4.5** + **SDL3** + pure **LGPLv2.1+ FFmpeg**), including the pure OpenGL state-machine Yo-kai Watch search lens fix (packed `D24S8` stencil clear + stencil-write alpha-test suppression across all revisions) and `beta1`-compatible `GAMELIB_ID`, producing `YokaiWatch1Recomp.exe` and a self-contained zero-copyright distributable archive (e.g., `YokaiWatch1Recomp-v1.0.0-beta2-windows.zip`).
+`YokaiWatch1Recomp` ([WenVil/YokaiWatch1Recomp](https://github.com/WenVil/YokaiWatch1Recomp)) targets **Windows 10 / 11 (x86-64)** using **MSYS2 UCRT64** (`clang` + `lld` + **OpenGL 4.5** + **SDL3** + pure **LGPLv2.1+ FFmpeg**), including full native 60 FPS + follow-camera fix support for **JP `v1.3.0` (`B6E172353E696E65`)** and **JP `v1.4.0` (`7F35BDFC5DE46CF1`)**, the pure OpenGL state-machine Yo-kai Watch search lens fix (packed `D24S8` stencil clear + stencil-write alpha-test suppression across all revisions), and `beta1`/`beta2`-compatible v1.3.0 `GAMELIB_ID`, producing `YokaiWatch1Recomp.exe` and a self-contained zero-copyright distributable archive (e.g., `YokaiWatch1Recomp-v1.0.0-beta3-windows.zip`).
 
 ---
 
@@ -79,7 +79,7 @@ Release hygiene checks enforced by `make dist`:
 - Zero compiled Switch guest functions (`llvm-nm build/YokaiWatch1Recomp.exe | grep ' f_70'` must be empty).
 - Zero GPL FFmpeg / encoder DLLs (`libx264`, `libx265`, `libxvidcore`, `postproc`) or `vulkan` / `shaderc` DLLs.
 - Only minimal non-system DLLs are staged (`SDL3.dll`, `avcodec-63.dll`, `avformat-63.dll`, `avutil-61.dll`, `swscale-10.dll`, `libiconv-2.dll`, `libgcc_s_seh-1.dll`, `libwinpthread-1.dll`, `libstdc++-6.dll`).
-- Output folder and release archive: `YokaiWatch1Recomp-v1.0.0-beta2-windows/` and `YokaiWatch1Recomp-v1.0.0-beta2-windows.zip` (preserves `beta1` `GAMELIB_ID` compatibility so existing `yw1game_<build16>.dll` modules load without recompilation).
+- Output folder and release archive: `YokaiWatch1Recomp-v1.0.0-beta3-windows/` and `YokaiWatch1Recomp-v1.0.0-beta3-windows.zip` (preserves `beta1`/`beta2` v1.3.0 DLL compatibility via `runtime/gamelib.c` with unchanged `runtime/cpu.h` ABI; prior v1.4.0 builds automatically recompile once to inject the `0x198968` camera hook).
 
 ---
 

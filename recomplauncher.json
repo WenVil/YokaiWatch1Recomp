@@ -6,7 +6,7 @@
   "inputs": [
     {
       "id": "game",
-      "label": "Your extracted copy of Yo-kai Watch 1 (Nintendo Switch, Title ID 0100C0000CEEA000; tested on v1.3.0, universal support for v1.0.0/v1.4.0+): the folder containing exefs/main and romfs/.",
+      "label": "Your extracted copy of Yo-kai Watch 1 (Nintendo Switch, Title ID 0100C0000CEEA000; full 60 FPS verified on JP v1.3.0 & v1.4.0, universal support for v1.0.0+): the folder containing exefs/main and romfs/.",
       "role": "game",
       "formats": [
         {
@@ -272,7 +272,7 @@
       "id": "fps_mode",
       "label": "Frame rate",
       "group": "Display",
-      "help": "Selects native 60 FPS with smoothed follow camera (v1.3.0) or original 30 FPS.",
+      "help": "Selects native 60 FPS with smoothed follow camera (JP v1.3.0 & v1.4.0) or original 30 FPS.",
       "choices": [
         {
           "label": "60 FPS (Recommended)",
