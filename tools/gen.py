@@ -30,6 +30,10 @@ BCOND_HOOK_SITES = {
         # ywCCamera_Rpg::Update+0x18e8 (`tbnz w19, #0, #0x19896c`): skips follow-cam interp init for odd (u32)dt.
         0x198958,
     },
+    ('main', '7F35BDFC5DE46CF1'): {
+        # ywCCamera_Rpg::Update+0x18e8 (`tbnz w19, #0, #0x19897c`): skips follow-cam interp init for odd (u32)dt.
+        0x198968,
+    },
 }
 
 

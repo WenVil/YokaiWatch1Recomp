@@ -114,18 +114,8 @@ static bool launcher_pad_event(const SDL_Event &e) {
 // ------------------------------------------------------------------ Yo-kai Watch 1 resource validation
 enum {
     YW1_VER_NONE = 0,
-    YW1_VER_JP_130 = 1,
+    YW1_VER_VERIFIED = 1,
     YW1_VER_UNIVERSAL = 2,
-};
-
-struct Yw1KnownBuild {
-    int kind;
-    const char *build_id;
-    const char *region_tag;
-};
-
-static const Yw1KnownBuild k_yw1_builds[] = {
-    {YW1_VER_JP_130, "B6E172353E696E656A538CEBD5722661C89B368F", "JP v1.3.0"},
 };
 
 struct GameCheckResult {
@@ -144,6 +134,7 @@ struct GameCheckResult {
     std::string found_build_id;
     std::string found_title_id;
     std::string nacp_version;
+    std::string version_label;
     std::string supported_langs;
     std::string headline;
     std::string detail;
@@ -302,14 +293,12 @@ static GameCheckResult validate_game_dir(const std::string &raw_dir) {
         hex[40] = 0;
         r.found_build_id = hex;
         if (tid == 0 || tid == YW1_TITLE_ID) {
-            for (const auto &kb : k_yw1_builds) {
-                if (strcmp(hex, kb.build_id) == 0) {
-                    r.version_kind = kb.kind;
-                    r.build_id_ok = true;
-                    break;
-                }
-            }
-            if (!r.build_id_ok && (r.title_id_ok || (tid == 0 && has_yw1_fa))) {
+            const GameVersion *gv = game_version_by_build_id(main_hdr + 0x40);
+            if (gv) {
+                r.version_kind = YW1_VER_VERIFIED;
+                r.build_id_ok = true;
+                r.version_label = gv->label ? gv->label : "";
+            } else if (r.title_id_ok || (tid == 0 && has_yw1_fa)) {
                 r.version_kind = YW1_VER_UNIVERSAL;
                 r.build_id_ok = true;
             }
@@ -363,7 +352,7 @@ static GameCheckResult validate_game_dir(const std::string &raw_dir) {
         r.headline = ui_tr(STR_VAL_OK_HEAD);
         std::string ver_tag = !r.nacp_version.empty()
                                   ? ((r.nacp_version[0] == 'v' || r.nacp_version[0] == 'V') ? r.nacp_version : ("v" + r.nacp_version))
-                                  : (r.version_kind == YW1_VER_JP_130 ? "JP v1.3.0" : "Universal");
+                                  : (!r.version_label.empty() ? r.version_label : "Universal");
         std::string tid_tag = !r.found_title_id.empty() ? r.found_title_id : "0100C0000CEEA000";
         r.detail = std::string(ui_tr(STR_VAL_DETECTED_PFX)) + "yw1_a.fa · " + ver_tag +
                    " · ID " + tid_tag + " · Build " + r.found_build_id.substr(0, 16);

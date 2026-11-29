@@ -38,7 +38,7 @@ static const Entry k_table[STR_COUNT] = {
     // STR_GAME_LANG_LABEL
     {"游戏语言", "遊戲語言", "Game Language", "ゲーム言語", "게임 언어"},
     // STR_GAME_LANG_DESC_LAUNCHER
-    {"选择传给游戏的 Switch 系统语言服务设置（目前支持日版 1.3.0，默认日语）。设为“自动”时按版本自动适配。", "選擇傳給遊戲的 Switch 系統語言服務設定（目前支援日版 1.3.0，預設日語）。設為「自動」時依版本自動適配。", "Selects the Switch system language service reported to the game (currently supports JP v1.3.0; Auto picks Japanese).", "ゲームへ通知する Switch システム言語を設定します（現在 JP 1.3.0 対応、自動は日本語を選択）。", "게임에 전달할 Switch 시스템 언어를 선택합니다(현재 일본판 1.3.0 지원, 자동은 일본어 선택)."},
+    {"选择传给游戏的 Switch 系统语言服务设置（目前支持日版 v1.3.0 / v1.4.0，默认日语）。设为“自动”时按版本自动适配。", "選擇傳給遊戲的 Switch 系統語言服務設定（目前支援日版 v1.3.0 / v1.4.0，預設日語）。設為「自動」時依版本自動適配。", "Selects the Switch system language service reported to the game (currently supports JP v1.3.0 / v1.4.0; Auto picks Japanese).", "ゲームへ通知する Switch システム言語を設定します（現在 JP 1.3.0 / 1.4.0 対応、自動は日本語を選択）。", "게임에 전달할 Switch 시스템 언어를 선택합니다(현재 일본판 1.3.0 / 1.4.0 지원, 자동은 일본어 선택)."},
     // STR_GAME_LANG_DESC_INGAME
     {"修改 Switch 系统语言设置并保存至 yokaiwatch1.ini。\n\n提示：游戏语言将在重启游戏后生效。", "修改 Switch 系統語言設定並儲存至 yokaiwatch1.ini。\n\n提示：遊戲語言將在重啟遊戲後生效。", "Saves the Switch system language to yokaiwatch1.ini.\n\nNote: Restart the game for language changes to take effect.", "Switch システム言語設定を yokaiwatch1.ini に保存します。\n\n※ ゲーム再起動後に反映されます。", "Switch 시스템 언어 설정을 yokaiwatch1.ini에 저장합니다.\n\n※ 게임 재시작 후 적용됩니다."},
     // STR_GAME_LANG_RESTART_VAL
@@ -72,10 +72,10 @@ static const Entry k_table[STR_COUNT] = {
     {"文件头损坏或不可读：", "檔案頭損壞或不可讀：", "Invalid header: ", "不正/読込不可: ", "헤더 손상/읽기 불가: "},
     {"、", "、", ", ", "・", ", "},
     {"游戏版本不受支持（Build ID 不匹配）", "遊戲版本不受支援（Build ID 不匹配）", "Unsupported game version (Build ID mismatch)", "未対応バージョン（Build ID 不一致）", "지원되지 않는 버전(Build ID 불일치)"},
-    {"检测到 exefs/main Build ID：%s\n当前支持：《妖怪手表 1》Nintendo Switch 日版 v1.3.0 (B6E172353E696E65...)。", "檢測到 exefs/main Build ID：%s\n當前支援：《妖怪手錶 1》Nintendo Switch 日版 v1.3.0 (B6E172353E696E65...)。", "Found exefs/main Build ID: %s\nSupported: Yo-kai Watch 1 Nintendo Switch JP v1.3.0 (B6E172353E696E65...).", "検出 Build ID: %s\n対応バージョン: 妖怪ウォッチ1 Nintendo Switch 日本版 v1.3.0 (B6E172353E696E65...)。", "감지된 Build ID: %s\n지원 버전: 요괴워치 1 Nintendo Switch 일본판 v1.3.0 (B6E172353E696E65...)."},
+    {"检测到 exefs/main Build ID：%s\n当前已验证支持：《妖怪手表 1》Nintendo Switch 日版 v1.3.0 / v1.4.0。", "檢測到 exefs/main Build ID：%s\n當前已驗證支援：《妖怪手錶 1》Nintendo Switch 日版 v1.3.0 / v1.4.0。", "Found exefs/main Build ID: %s\nVerified: Yo-kai Watch 1 Nintendo Switch JP v1.3.0 / v1.4.0.", "検出 Build ID: %s\n検証済みバージョン: 妖怪ウォッチ1 Nintendo Switch 日本版 v1.3.0 / v1.4.0。", "감지된 Build ID: %s\n검증된 버전: 요괴워치 1 Nintendo Switch 일본판 v1.3.0 / v1.4.0."},
     {"romfs 缺少核心资源包：romfs/yw1_a.fa", "romfs 缺少核心資源包：romfs/yw1_a.fa", "Missing core asset archive: romfs/yw1_a.fa", "romfs/yw1_a.fa が見つかりません", "핵심 리소스 파일 누락: romfs/yw1_a.fa"},
     {"请确认已完整解包游戏 romfs 数据（未检测到 romfs/yw1_a.fa）。", "請確認已完整解包遊戲 romfs 資料（未檢測到 romfs/yw1_a.fa）。", "Ensure the full romfs contents are extracted (romfs/yw1_a.fa was not found).", "romfs が完全に展開されているか確認してください（yw1_a.fa 未検出）。", "romfs 데이터가 완전히 추출되었는지 확인하세요(yw1_a.fa 미감지)."},
-    {"游戏资源校验通过：日版 v1.3.0", "遊戲資源校驗通過：日版 v1.3.0", "Validation Passed: JP v1.3.0", "検証完了: 日本版 v1.3.0", "리소스 검증 완료: 일본판 v1.3.0"},
+    {"游戏资源校验通过", "遊戲資源校驗通過", "Validation Passed", "検証完了", "리소스 검증 완료"},
     {"内置游戏语言：", "內建遊戲語言：", "Supported Languages: ", "対応言語: ", "지원 언어: "},
     {"提示：当前选择的“游戏语言”不受该版本支持，进入游戏后将由游戏回退到默认语言。", "提示：當前選擇的「遊戲語言」不受該版本支援，進入遊戲後將由遊戲回退到預設語言。", "Note: Selected Game Language is not in this version; the game will fall back to its region default.", "注意: 選択中のゲーム言語はこのバージョンに含まれないため、既定言語にフォールバックします。", "참고: 선택한 게임 언어는 현재 버전에서 지원되지 않아 기본 언어로 대체됩니다."},
     {"已检测到 ", "已檢測到 ", "Detected: ", "検出済み: ", "감지됨: "},
@@ -328,7 +328,7 @@ static const Entry k_table[STR_COUNT] = {
     {"目标帧率", "目標幀率", "Frame Rate", "フレームレート", "프레임 레이트"},
     {"30 FPS（原版）", "30 FPS（原版）", "30 FPS (Original)", "30 FPS (オリジナル)", "30 FPS (원본)"},
     {"60 FPS（推荐）", "60 FPS（推薦）", "60 FPS (Recommended)", "60 FPS (推奨)", "60 FPS (권장)"},
-    {"在日版 v1.3.0 中原生以 60 FPS 运行并修复跟随相机平滑插值，可与倍速叠加且即时热切换；其它版本自动回退原版 30 FPS。", "在日版 v1.3.0 中原生以 60 FPS 執行並修復跟隨相機平滑插值，可與倍速疊加且即時熱切換；其他版本自動回退原版 30 FPS。", "Runs JP v1.3.0 natively at 60 FPS with smoothed follow-camera interpolation (stacks with game speed and hot-toggles live); other builds stay at 30 FPS.", "日本版 v1.3.0 でネイティブ 60 FPS（追従カメラ補間修正済み）で動作し、倍速と併用・即時切替が可能です。他バージョンは自動で 30 FPS に維持されます。", "일본판 v1.3.0에서 네이티브 60 FPS(추적 카메라 보간 수정)로 실행되며 배속과 함께 즉시 전환됩니다. 다른 버전은 30 FPS로 자동 유지됩니다."},
+    {"在日版 v1.3.0 / v1.4.0 中原生以 60 FPS 运行并修复跟随相机平滑插值，可与倍速叠加且即时热切换；其它版本自动回退原版 30 FPS。", "在日版 v1.3.0 / v1.4.0 中原生以 60 FPS 執行並修復跟隨相機平滑插值，可與倍速疊加且即時熱切換；其他版本自動回退原版 30 FPS。", "Runs JP v1.3.0 / v1.4.0 natively at 60 FPS with smoothed follow-camera interpolation (stacks with game speed and hot-toggles live); other builds stay at 30 FPS.", "日本版 v1.3.0 / v1.4.0 でネイティブ 60 FPS（追従カメラ補間修正済み）で動作し、倍速と併用・即時切替が可能です。他バージョンは自動で 30 FPS に維持されます。", "일본판 v1.3.0 / v1.4.0에서 네이티브 60 FPS(추적 카메라 보간 수정)로 실행되며 배속과 함께 즉시 전환됩니다. 다른 버전은 30 FPS로 자동 유지됩니다."},
     {"当前帧率已被环境变量 YW1_EXP_60FPS 锁定。", "目前幀率已被環境變數 YW1_EXP_60FPS 鎖定。", "Locked by the YW1_EXP_60FPS environment variable.", "環境変数 YW1_EXP_60FPS により固定されています。", "환경 변수 YW1_EXP_60FPS에 의해 고정되었습니다."},
     {"当前游戏版本 Build ID 尚未验证，为保证内存安全已自动维持原版 30 FPS。", "目前遊戲版本 Build ID 尚未驗證，為確保記憶體安全已自動維持原版 30 FPS。", "Unverified game Build ID detected; safely locked to original 30 FPS.", "未検証のゲーム Build ID のため、安全のためオリジナル 30 FPS に維持されます。", "미확인 게임 Build ID로 인해 안전을 위해 원본 30 FPS로 유지됩니다."},
     {"启用原生 60 FPS（推荐）", "啟用原生 60 FPS（推薦）", "Enable Native 60 FPS", "ネイティブ 60 FPS を有効化", "네이티브 60 FPS 활성화"},

@@ -8,7 +8,24 @@
 #include "paths.h"
 #include "rt.h"
 
-static const GameAddrs ga_vyw1_jp_v1_3_0 = {0};
+#define YW1_JP_COMMON_ADDRS(hook_off) { \
+    .pacing_off              = 0x8c3d60ull, \
+    .cam60_hook_off          = (hook_off),  \
+    .cam_mgr_off             = 0x8d19a0ull, \
+    .cam_rpg_vtable_off      = 0x88bc60ull, \
+    .pacing_cur_vsync_off    = 0x7c8ull,    \
+    .pacing_prev_vsync_off   = 0x7ccull,    \
+    .pacing_base_vsync_off   = 0x7d0ull,    \
+    .pacing_target_vsync_off = 0x7d4ull,    \
+    .pacing_base_fps_off     = 0x7d8ull,    \
+    .pacing_ratio_off        = 0x7dcull,    \
+    .pacing_flag_off         = 0x7e0ull,    \
+    .pacing_dt_out_off       = 0x131cull,   \
+    .pacing_time_scale_off   = 0x1328ull,   \
+}
+
+static const GameAddrs ga_vyw1_jp_v1_3_0 = YW1_JP_COMMON_ADDRS(0x198958ull);
+static const GameAddrs ga_vyw1_jp_v1_4_0 = YW1_JP_COMMON_ADDRS(0x198968ull);
 static const GameAddrs ga_vyw1_universal = {0};
 static char g_uni_label[64] = "Yo-kai Watch 1 Universal";
 static char g_uni_build_id[41];

@@ -32,6 +32,27 @@ static bool full_id_utf8(const char *game_dir, char *out, size_t size) {
     return true;
 }
 
+static bool id_eq(const char *a, const char *b) {
+    if (!a || !b) return false;
+#ifdef _WIN32
+    return !_stricmp(a, b);
+#else
+    return !strcasecmp(a, b);
+#endif
+}
+
+// Accepts the current GAMELIB_ID-<build16>, plus the frozen v1.0.0-beta1/beta2
+// GAMELIB_ID for JP v1.3.0 (B6E172353E696E65) so existing v1.3.0 user DLLs load
+// without recompilation when runtime/cpu.h ABI is unchanged.
+static bool id_accepted(const char *have, const char *want) {
+    if (id_eq(have, want)) return true;
+    const char *dash = want ? strrchr(want, '-') : NULL;
+    if (dash && id_eq(dash + 1, "B6E172353E696E65")) {
+        return id_eq(have, "680b5f5a53fb5c53-B6E172353E696E65");
+    }
+    return false;
+}
+
 // The library's id file (<library>.id, written next to it by the build): its id (gamelib_full_id), read without
 // loading it.
 static bool id_matches(const char *lib, const char *want) {
@@ -42,11 +63,7 @@ static bool id_matches(const char *lib, const char *want) {
     size_t n = fread(id, 1, sizeof id - 1, f);
     fclose(f);
     while (n && (id[n - 1] == '\n' || id[n - 1] == '\r')) id[--n] = 0;
-#ifdef _WIN32
-    return !_stricmp(id, want);
-#else
-    return !strcasecmp(id, want);
-#endif
+    return id_accepted(id, want);
 }
 
 static bool exists(const char *p) {
@@ -137,19 +154,15 @@ static const GameLibTables *open_lib(const char *path, const char *want) {
 #endif
     if (!entry) { snprintf(g_error, sizeof g_error, "%s: not game code", path); return NULL; }
     const GameLibTables *t = entry();
-    bool id_ok = false;
-    if (t && t->id) {
-#ifdef _WIN32
-        id_ok = !_stricmp(t->id, want);
-#else
-        id_ok = !strcasecmp(t->id, want);
-#endif
-    }
+    bool id_ok = (t && t->id) ? id_accepted(t->id, want) : false;
     if (!t || t->abi != GAMELIB_ABI || !id_ok) {
         LOG("[gamelib] ABI check failed for %s (table=%p abi=%u id=%s want=%s)\n", path, (void *)t,
             t ? t->abi : 0, t && t->id ? t->id : "<null>", want);
         snprintf(g_error, sizeof g_error, "%s was built for another version", path);
         return NULL;  // (left loaded: nothing of it runs)
+    }
+    if (!id_eq(t->id, want)) {
+        LOG("[gamelib] accepting legacy v1.3.0 gamelib id=%s (ABI %u compatible)\n", t->id, t->abi);
     }
     return t;
 }

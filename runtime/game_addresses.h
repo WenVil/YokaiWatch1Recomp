@@ -10,7 +10,19 @@ extern "C" {
 #endif
 
 typedef struct GameAddrs {
-    uint64_t _reserved;
+    uint64_t pacing_off;             // lxpCLoop singleton offset from MAIN_BASE (0 if unverified version)
+    uint64_t cam60_hook_off;         // ywCCamera_Rpg::Update+0x18e8 tbnz hook site offset from MAIN_BASE
+    uint64_t cam_mgr_off;            // camera manager pointer offset from MAIN_BASE
+    uint64_t cam_rpg_vtable_off;     // ywCCamera_Rpg vtable (+0x10 past RTTI header) offset from MAIN_BASE
+    uint64_t pacing_cur_vsync_off;   // lxpCLoop::cur_vsync (+0x7c8)
+    uint64_t pacing_prev_vsync_off;  // lxpCLoop::prev_vsync (+0x7cc)
+    uint64_t pacing_base_vsync_off;  // lxpCLoop::base_vsync (+0x7d0)
+    uint64_t pacing_target_vsync_off;// lxpCLoop::target_vsync (+0x7d4)
+    uint64_t pacing_base_fps_off;    // lxpCLoop::base_fps (+0x7d8)
+    uint64_t pacing_ratio_off;       // lxpCLoop::ratio (+0x7dc)
+    uint64_t pacing_flag_off;        // lxpCLoop::flag (+0x7e0)
+    uint64_t pacing_dt_out_off;      // lxpCLoop::dt_out (+0x131c)
+    uint64_t pacing_time_scale_off;  // lxpCLoop::time_scale (+0x1328)
 } GameAddrs;
 
 // The selected table (NULL until game_version_select succeeds).

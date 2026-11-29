@@ -51,18 +51,19 @@ extern int rt_reboot_kind(void);
 extern bool movie_is_playing(void);
 extern volatile uint64_t g_vsync_count;
 
-#define YW1_JP130_PACING_OFF 0x8c3d60ull
+static bool yw1_version_has_60fps(const GameVersion *gv) {
+    return gv && gv->addrs && gv->addrs->pacing_off != 0;
+}
 
-static bool yw1_is_jp_130(bool warn_once) {
+static bool yw1_60fps_verified(bool warn_once) {
     const GameVersion *gv = game_version();
-    if (gv && gv->key && strcmp(gv->key, "vyw1_jp_v1_3_0") == 0 &&
-        gv->build_id && strncmp(gv->build_id, "B6E172353E696E65", 16) == 0) {
+    if (yw1_version_has_60fps(gv)) {
         return true;
     }
     if (warn_once) {
         static atomic_flag s_warned = ATOMIC_FLAG_INIT;
         if (!atomic_flag_test_and_set(&s_warned)) {
-            LOG("[60fps] build_id guard: skipping 0x70008c3d60 access for key=%s build_id=%s (expected vyw1_jp_v1_3_0 / B6E172353E696E65)\n",
+            LOG("[60fps] build_id guard: skipping pacing access for unverified version key=%s build_id=%s\n",
                 (gv && gv->key) ? gv->key : "null",
                 (gv && gv->build_id) ? gv->build_id : "null");
         }
@@ -70,14 +71,16 @@ static bool yw1_is_jp_130(bool warn_once) {
     return false;
 }
 
-static volatile uint8_t *yw1_v130_pacing_base(bool warn_unsupported) {
-    if (!yw1_is_jp_130(warn_unsupported)) return NULL;
+static volatile uint8_t *yw1_pacing_base(bool warn_unsupported) {
+    if (!yw1_60fps_verified(warn_unsupported)) return NULL;
+    const GameAddrs *ga = game_version()->addrs;
     uint64_t lo = 0, hi = 0;
     if (!plat_guest_bounds(&lo, &hi)) return NULL;
-    uint64_t addr = MAIN_BASE + YW1_JP130_PACING_OFF;
+    uint64_t addr = MAIN_BASE + ga->pacing_off;
     if (addr < lo || addr + 0x1338ull > hi) return NULL;
     uint64_t vt = *(const volatile uint64_t *)(uintptr_t)addr;
-    if (vt < MAIN_BASE + 0x600000ull || vt >= MAIN_BASE + 0x2000000ull) return NULL;
+    uint64_t vt_off = (vt >= MAIN_BASE) ? (vt - MAIN_BASE) : 0;
+    if (vt_off < 0x600000ull || vt_off >= 0x2000000ull) return NULL;
     return (volatile uint8_t *)(uintptr_t)addr;
 }
 
@@ -93,7 +96,7 @@ bool gl_backend_fps_locked_by_env(void) {
 
 bool gl_backend_60fps_supported(void) {
     const GameVersion *gv = game_version();
-    if (gv) return yw1_is_jp_130(false);
+    if (gv) return yw1_version_has_60fps(gv);
     static char s_cached_dir[512];
     static int s_cached_ok = -1;
     if (!g_settings.game_dir[0]) return true;
@@ -103,10 +106,7 @@ bool gl_backend_60fps_supported(void) {
         if (!vg) {
             s_cached_ok = 1;
         } else {
-            s_cached_ok = (vg->key && strcmp(vg->key, "vyw1_jp_v1_3_0") == 0 &&
-                           vg->build_id && strncmp(vg->build_id, "B6E172353E696E65", 16) == 0)
-                              ? 1
-                              : 0;
+            s_cached_ok = yw1_version_has_60fps(vg) ? 1 : 0;
         }
     }
     return s_cached_ok == 1;
@@ -117,17 +117,18 @@ bool gl_backend_effective_60fps(void) {
     bool want = (ov >= 0) ? (ov == 1)
                           : (__atomic_load_n(&g_settings.fps_mode, __ATOMIC_RELAXED) == FPS_MODE_60);
     if (!want) return false;
-    return yw1_is_jp_130(true);
+    return yw1_60fps_verified(true);
 }
 
-bool yw1_v130_cam60_fix_active(void) {
+bool yw1_cam60_fix_active(void) {
     if (!gl_backend_effective_60fps()) return false;
     static int s_fix = -1;
     if (s_fix < 0) {
         const char *env = getenv("YW1_CAM60_FIX");
         s_fix = (env && strcmp(env, "0") == 0) ? 0 : 1;
     }
-    return s_fix == 1 && yw1_is_jp_130(false);
+    const GameVersion *gv = game_version();
+    return s_fix == 1 && gv && gv->addrs && gv->addrs->cam60_hook_off != 0;
 }
 
 static bool probe_60fps_enabled(void) {
@@ -167,21 +168,25 @@ static bool guest_range_ok(uint64_t addr, size_t size, uint64_t lo, uint64_t hi)
 }
 
 static void probe_log_camera(uint64_t frame, uint64_t now_ns, volatile uint8_t *base) {
-    if (!base) return;
+    const GameVersion *gv = game_version();
+    const GameAddrs *ga = gv ? gv->addrs : NULL;
+    if (!base || !ga || !ga->cam_mgr_off || !ga->cam_rpg_vtable_off) return;
     uint64_t lo = 0, hi = 0;
     if (!plat_guest_bounds(&lo, &hi)) return;
-    uint64_t cm_ptr = *(const volatile uint64_t *)(base + 0xdc40);
+    uint64_t cm_slot = MAIN_BASE + ga->cam_mgr_off;
+    if (!guest_range_ok(cm_slot, 8, lo, hi)) return;
+    uint64_t cm_ptr = *(const volatile uint64_t *)(uintptr_t)cm_slot;
     if (!guest_range_ok(cm_ptr, 0x100, lo, hi)) return;
     double t_ms = s_probe_t0_ns ? (double)(now_ns - s_probe_t0_ns) / 1e6 : 0.0;
-    float dt_out = *(const volatile float *)(base + 0x131c);
-    uint32_t vcur = *(const volatile uint32_t *)(base + 0x7c8);
-    uint32_t vprev = *(const volatile uint32_t *)(base + 0x7cc);
+    float dt_out = *(const volatile float *)(base + ga->pacing_dt_out_off);
+    uint32_t vcur = *(const volatile uint32_t *)(base + ga->pacing_cur_vsync_off);
+    uint32_t vprev = *(const volatile uint32_t *)(base + ga->pacing_prev_vsync_off);
     for (int slot = 0; slot < 7; slot++) {
         uint64_t cam = *(const volatile uint64_t *)(uintptr_t)(cm_ptr + 0xb8u + (uint64_t)slot * 8u);
         if (!guest_range_ok(cam, 0x760, lo, hi)) continue;
         uint64_t vptr = *(const volatile uint64_t *)(uintptr_t)cam;
         uint64_t vt_off = (vptr >= MAIN_BASE) ? (vptr - MAIN_BASE) : 0;
-        if (vt_off != 0x88bc60ull) {
+        if (vt_off != ga->cam_rpg_vtable_off) {
             if (slot == 0 || (frame % 60 == 0)) {
                 LOG("[cam-probe] frame=%llu t_ms=%.1f slot=%d vt=+0x%llx dt=%.3f dv=%u\n",
                     (unsigned long long)frame, t_ms, slot, (unsigned long long)vt_off,
@@ -222,16 +227,17 @@ static void probe_log_snapshot(uint64_t frame, uint64_t now_ns, const char *reas
     double t_ms = s_probe_t0_ns ? (double)(now_ns - s_probe_t0_ns) / 1e6 : 0.0;
     int mov = movie_is_playing() ? 1 : 0;
     uint64_t vs = __atomic_load_n(&g_vsync_count, __ATOMIC_RELAXED);
-    if (base) {
-        uint32_t cur = *(const volatile uint32_t *)(base + 0x7c8);
-        uint32_t prev = *(const volatile uint32_t *)(base + 0x7cc);
-        uint32_t base_v = *(const volatile uint32_t *)(base + 0x7d0);
-        uint32_t tgt_v = *(const volatile uint32_t *)(base + 0x7d4);
-        uint32_t base_fps = *(const volatile uint32_t *)(base + 0x7d8);
-        float ratio = *(const volatile float *)(base + 0x7dc);
-        uint8_t flag = *(const volatile uint8_t *)(base + 0x7e0);
-        float dt_out = *(const volatile float *)(base + 0x131c);
-        float time_scale = *(const volatile float *)(base + 0x1328);
+    const GameAddrs *ga = game_version() ? game_version()->addrs : NULL;
+    if (base && ga) {
+        uint32_t cur = *(const volatile uint32_t *)(base + ga->pacing_cur_vsync_off);
+        uint32_t prev = *(const volatile uint32_t *)(base + ga->pacing_prev_vsync_off);
+        uint32_t base_v = *(const volatile uint32_t *)(base + ga->pacing_base_vsync_off);
+        uint32_t tgt_v = *(const volatile uint32_t *)(base + ga->pacing_target_vsync_off);
+        uint32_t base_fps = *(const volatile uint32_t *)(base + ga->pacing_base_fps_off);
+        float ratio = *(const volatile float *)(base + ga->pacing_ratio_off);
+        uint8_t flag = *(const volatile uint8_t *)(base + ga->pacing_flag_off);
+        float dt_out = *(const volatile float *)(base + ga->pacing_dt_out_off);
+        float time_scale = *(const volatile float *)(base + ga->pacing_time_scale_off);
         LOG("[60fps-probe] tag=%s frame=%llu logic=%llu t_ms=%.1f vsync=%llu movie=%d base=%#llx "
             "cur(+7c8)=%u prev(+7cc)=%u base_vsync(+7d0)=%u target_vsync(+7d4)=%u base_fps(+7d8)=%u "
             "ratio(+7dc)=%.3f flag(+7e0)=%u dt(+131c)=%.3f mul(+1328)=%.3f overrides=%llu\n",
@@ -605,15 +611,16 @@ void gl_backend_swap_buffers(void) {
     bool need_probe = probe_60fps_enabled();
     bool need_cam = probe_cam_enabled();
     if (want_exp_60fps || s_60fps_override_applied || need_probe || need_cam) {
-        volatile uint8_t *pbase = yw1_v130_pacing_base(frame == 1);
+        volatile uint8_t *pbase = yw1_pacing_base(frame == 1);
+        const GameAddrs *ga = game_version() ? game_version()->addrs : NULL;
         uint32_t pre_tgt = 0;
         uint32_t pre_base = 0;
-        if (pbase) {
-            pre_base = *(const volatile uint32_t *)(pbase + 0x7d0);
-            pre_tgt = *(const volatile uint32_t *)(pbase + 0x7d4);
+        if (pbase && ga) {
+            pre_base = *(const volatile uint32_t *)(pbase + ga->pacing_base_vsync_off);
+            pre_tgt = *(const volatile uint32_t *)(pbase + ga->pacing_target_vsync_off);
             if (want_exp_60fps && pre_tgt == 2 && pre_base >= 1 && pre_base <= 6) {
-                *(volatile uint32_t *)(pbase + 0x7d4) = 1u;
-                *(volatile float *)(pbase + 0x7dc) = 1.0f / (float)pre_base;
+                *(volatile uint32_t *)(pbase + ga->pacing_target_vsync_off) = 1u;
+                *(volatile float *)(pbase + ga->pacing_ratio_off) = 1.0f / (float)pre_base;
                 s_60fps_override_applied = true;
                 s_exp_60fps_overrides++;
                 if (s_exp_60fps_overrides <= 10) {
@@ -623,8 +630,8 @@ void gl_backend_swap_buffers(void) {
                 }
             } else if (!want_exp_60fps && s_60fps_override_applied && !movie_is_playing() &&
                        pre_tgt == 1 && pre_base >= 1 && pre_base <= 6) {
-                *(volatile uint32_t *)(pbase + 0x7d4) = 2u;
-                *(volatile float *)(pbase + 0x7dc) = 2.0f / (float)pre_base;
+                *(volatile uint32_t *)(pbase + ga->pacing_target_vsync_off) = 2u;
+                *(volatile float *)(pbase + ga->pacing_ratio_off) = 2.0f / (float)pre_base;
                 s_60fps_override_applied = false;
                 LOG("[60fps] hot-toggled off at frame=%llu: target_vsync(+7d4) 1->2 base(+7d0)=%u ratio(+7dc)->%.3f\n",
                     (unsigned long long)frame, pre_base, (double)(2.0f / (float)pre_base));
@@ -632,14 +639,14 @@ void gl_backend_swap_buffers(void) {
         }
         if (need_probe) {
             bool edge_change = false;
-            if (pbase) {
-                uint32_t cur_prev = *(const volatile uint32_t *)(pbase + 0x7cc);
+            if (pbase && ga) {
+                uint32_t cur_prev = *(const volatile uint32_t *)(pbase + ga->pacing_prev_vsync_off);
                 if (cur_prev != s_probe_last_prev_vsync) {
                     s_probe_logic_frames++;
                     s_probe_last_prev_vsync = cur_prev;
                 }
-                uint32_t cur_base = *(const volatile uint32_t *)(pbase + 0x7d0);
-                uint32_t cur_tgt = *(const volatile uint32_t *)(pbase + 0x7d4);
+                uint32_t cur_base = *(const volatile uint32_t *)(pbase + ga->pacing_base_vsync_off);
+                uint32_t cur_tgt = *(const volatile uint32_t *)(pbase + ga->pacing_target_vsync_off);
                 if (cur_base != s_probe_last_base || cur_tgt != s_probe_last_tgt || pre_tgt != cur_tgt) {
                     s_probe_last_base = cur_base;
                     s_probe_last_tgt = cur_tgt;
