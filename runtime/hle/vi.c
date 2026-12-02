@@ -1,7 +1,14 @@
 // nn::vi (display/layer) and nv:: (graphics driver init), implemented on the host.
 #include <stdlib.h>
 #include <time.h>
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
 
+#include "../gl/gl_backend.h"
 #include "../hle.h"
 #include "../kernel.h"
 
@@ -12,20 +19,27 @@ volatile uint64_t g_vsync_count;  // vsyncs signalled so far (runtime/hle/framep
 volatile uint64_t g_vsync_ns;     // plat_now_ns() of the latest (stored after the count: count >= the vsync it's from)
 uint64_t g_native_window;
 
+static void vi_apply_thread_priority(uint64_t period) {
+    plat_thread_realtime(period);
+#ifdef _WIN32
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
+#endif
+}
+
 static void *vsync_thread(void *arg) {
     (void)arg;
     uint32_t prev_pct = rt_effective_speed_pct();
-    uint64_t period = (16666667ull * 100ull) / (prev_pct ? prev_pct : 100u);
-    plat_thread_realtime(period);
+    uint64_t period = (prev_pct == 100u || !prev_pct) ? gl_backend_vi_period_ns() : (16666667ull * 100ull) / prev_pct;
+    vi_apply_thread_priority(period);
     plat_thread_perf_core(PLAT_PERF_VSYNC);
     uint64_t next = plat_now_ns();
     for (;;) {
         uint32_t pct = rt_effective_speed_pct();
-        period = (16666667ull * 100ull) / (pct ? pct : 100u);
+        period = (pct == 100u || !pct) ? gl_backend_vi_period_ns() : (16666667ull * 100ull) / pct;
         if (pct != prev_pct) {
             prev_pct = pct;
             next = plat_now_ns();
-            plat_thread_realtime(period);
+            vi_apply_thread_priority(period);
         }
         next += period;
         plat_sleep_until_ns(next);

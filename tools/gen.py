@@ -36,6 +36,39 @@ BCOND_HOOK_SITES = {
     },
 }
 
+# Build-ID-guarded post-instruction hooks emitted immediately after the lifted instruction executes.
+POST_INST_HOOK_SITES = {
+    ('main', 'B6E172353E696E65'): {
+        0x2c3218,  # MenuWatchMap lens virtual cursor analog speed (`ldr s3, [x19, #0x3c4]`)
+        0x2c3358,  # MenuWatchMap lens virtual cursor digital speed (`ldr s4, [x19, #0x3c4]`)
+        0x196ee4,  # ywCCamera_Rpg::vt[9] pitch accumulation (`fmul s3, s3, s6`)
+        0x19a050,  # ywCCamera_Rpg::Update yaw constant (`ldr s2, [x8, #0x868]`)
+    },
+    ('main', '7F35BDFC5DE46CF1'): {
+        0x2c3318,  # MenuWatchMap lens virtual cursor analog speed (`ldr s3, [x19, #0x3c4]`)
+        0x2c3458,  # MenuWatchMap lens virtual cursor digital speed (`ldr s4, [x19, #0x3c4]`)
+        0x196ef4,  # ywCCamera_Rpg::vt[9] pitch accumulation (`fmul s3, s3, s6`)
+        0x19a060,  # ywCCamera_Rpg::Update yaw constant (`ldr s2, [x8, #0x8e8]`)
+    },
+}
+
+# Build-ID-guarded call-gate hooks emitted around lifted `bl` calls.
+# When rt_hook returns non-zero at runtime, the guest callee invocation is skipped.
+CALL_GATE_HOOK_SITES = {
+    ('main', 'B6E172353E696E65'): {
+        0x1437d0,  # CMNDEVENT_s3 state 2 intro `.xq` step (`bl #0x2daa50`)
+        0x1437e0,  # CMNDEVENT_s3 state 3 loop `.xq` step (`bl #0x2daa50`)
+        0x14381c,  # CMNDEVENT_s3 state 5 minigame `.xq` step (`bl #0x2daa50`)
+        0x143874,  # CMNDEVENT_s3 state 6 outro `.xq` step (`bl #0x2daa50`)
+    },
+    ('main', '7F35BDFC5DE46CF1'): {
+        0x1437e0,  # CMNDEVENT_s3 state 2 intro `.xq` step (`bl #0x2dab50`)
+        0x1437f0,  # CMNDEVENT_s3 state 3 loop `.xq` step (`bl #0x2dab50`)
+        0x14382c,  # CMNDEVENT_s3 state 5 minigame `.xq` step (`bl #0x2dab50`)
+        0x143884,  # CMNDEVENT_s3 state 6 outro `.xq` step (`bl #0x2dab50`)
+    },
+}
+
 
 def sext26(w):
     v = w & 0x03FFFFFF
@@ -64,6 +97,9 @@ class Module:
         self.stats = Counter()
         self.mu = None
         self.bcond_hooks = set()
+        self.post_inst_hooks = set()
+        self.call_gate_hooks = set()
+        self._emitted_hooks = set()
 
     def in_text(self, a):
         return self.lo <= a < self.hi and a % 4 == 0
@@ -489,27 +525,47 @@ class Module:
     def _emit_bcond(self, a, ins, jump):
         """Emit C for a lifted conditional branch, honoring any Build-ID-guarded rt_hook site."""
         if a in self.bcond_hooks:
+            self._emitted_hooks.add(a)
             return f'if (rt_hook(c, {hx(a)}) == 0 && ({ins.cond})) {{ {jump(ins.target)} }}'
         return f'if ({ins.cond}) {{ {jump(ins.target)} }}'
+
+    def _emit_bl(self, a, t, refs, generic_mode=False):
+        """Emit C for a lifted `bl` call, honoring any Build-ID-guarded call-gate rt_hook site."""
+        if self.in_text(t):
+            refs.add(t)
+            pfx = 'c->pc = 0; ' if generic_mode else ''
+            call = f'{pfx}c->x[30] = {hx(a + 4)}; {fname(t)}(c);'
+        else:
+            call = f'c->x[30] = {hx(a + 4)}; c->pc = {hx(t)}; rt_dispatch(c);'
+        if a in self.call_gate_hooks:
+            self._emitted_hooks.add(a)
+            return f'if (rt_hook(c, {hx(a)}) == 0) {{ {call} }}'
+        return call
+
+    def _emit_post_inst(self, a):
+        """Emit C for a post-instruction rt_hook call immediately after instruction `a`."""
+        self._emitted_hooks.add(a)
+        return f'(void)rt_hook(c, {hx(a)});'
 
     def render_single(self, ins, a, jump, refs, generic_mode=False):
         """C for one lifted instruction (no batching); used for patch variants."""
         k = ins.kind
         if k == 'asm':
-            return [emit_asm_batch([ins.asm])]
+            lines = [emit_asm_batch([ins.asm])]
+            if a in self.post_inst_hooks:
+                lines.append(self._emit_post_inst(a))
+            return lines
         if k in ('op', 'trap'):
-            return [ins.code]
+            lines = [ins.code]
+            if a in self.post_inst_hooks:
+                lines.append(self._emit_post_inst(a))
+            return lines
         if k == 'b':
             return [jump(ins.target)]
         if k == 'bcond':
             return [self._emit_bcond(a, ins, jump)]
         if k == 'bl':
-            t = ins.target
-            if self.in_text(t):
-                refs.add(t)
-                pfx = 'c->pc = 0; ' if generic_mode else ''
-                return [f'{pfx}c->x[30] = {hx(a + 4)}; {fname(t)}(c);']
-            return [f'c->x[30] = {hx(a + 4)}; c->pc = {hx(t)}; rt_dispatch(c);']
+            return [self._emit_bl(a, ins.target, refs, generic_mode=generic_mode)]
         if k == 'blr':
             return [f'c->pc = {ins.target}; c->x[30] = {hx(a + 4)}; rt_dispatch(c);']
         if k == 'br':
@@ -592,23 +648,22 @@ class Module:
                     batch.pop()
                     flush()
                     batch.append(ins.asm)
+                if a in self.post_inst_hooks:
+                    flush()
+                    out.append('    ' + self._emit_post_inst(a))
                 last = k
                 continue
             flush()
             if k == 'op' or k == 'trap':
                 out.append('    ' + ins.code)
+                if a in self.post_inst_hooks:
+                    out.append('    ' + self._emit_post_inst(a))
             elif k == 'b':
                 out.append('    ' + jump(ins.target))
             elif k == 'bcond':
                 out.append('    ' + self._emit_bcond(a, ins, jump))
             elif k == 'bl':
-                t = ins.target
-                if self.in_text(t):
-                    refs.add(t)
-                    pfx = 'c->pc = 0; ' if generic_mode else ''
-                    out.append(f'    {pfx}c->x[30] = {hx(a + 4)}; {fname(t)}(c);')
-                else:
-                    out.append(f'    c->x[30] = {hx(a + 4)}; c->pc = {hx(t)}; rt_dispatch(c);')
+                out.append('    ' + self._emit_bl(a, ins.target, refs, generic_mode=generic_mode))
             elif k == 'blr':
                 out.append(f'    c->pc = {ins.target}; c->x[30] = {hx(a + 4)}; rt_dispatch(c);')
             elif k == 'br':
@@ -757,22 +812,22 @@ class Module:
                         batch.pop()
                         flush()
                         batch.append(ins.asm)
+                    if a in self.post_inst_hooks:
+                        flush()
+                        p_out.append('    ' + self._emit_post_inst(a))
                     last = k
                     continue
                 flush()
                 if k == 'op' or k == 'trap':
                     p_out.append('    ' + ins.code)
+                    if a in self.post_inst_hooks:
+                        p_out.append('    ' + self._emit_post_inst(a))
                 elif k == 'b':
                     p_out.append('    ' + jump(ins.target))
                 elif k == 'bcond':
                     p_out.append('    ' + self._emit_bcond(a, ins, jump))
                 elif k == 'bl':
-                    t = ins.target
-                    if self.in_text(t):
-                        refs.add(t)
-                        p_out.append(f'    c->pc = 0; c->x[30] = {hx(a + 4)}; {fname(t)}(c);')
-                    else:
-                        p_out.append(f'    c->x[30] = {hx(a + 4)}; c->pc = {hx(t)}; rt_dispatch(c);')
+                    p_out.append('    ' + self._emit_bl(a, ins.target, refs, generic_mode=True))
                 elif k == 'blr':
                     p_out.append(f'    c->pc = {ins.target}; c->x[30] = {hx(a + 4)}; rt_dispatch(c);')
                 elif k == 'br':
@@ -865,8 +920,11 @@ def main():
     m = Module(args.name, args.nso, args.base, args.simd)
     bid16 = m.nso.build_id[:16].upper()
     m.bcond_hooks = {m.base + off for off in BCOND_HOOK_SITES.get((args.name, bid16), ())}
-    if m.bcond_hooks:
-        print(f'{args.name}: enabling {len(m.bcond_hooks)} Build-ID-guarded bcond hook(s) for {bid16}',
+    m.post_inst_hooks = {m.base + off for off in POST_INST_HOOK_SITES.get((args.name, bid16), ())}
+    m.call_gate_hooks = {m.base + off for off in CALL_GATE_HOOK_SITES.get((args.name, bid16), ())}
+    if m.bcond_hooks or m.post_inst_hooks or m.call_gate_hooks:
+        print(f'{args.name}: enabling Build-ID-guarded hooks for {bid16}: '
+              f'{len(m.bcond_hooks)} bcond, {len(m.post_inst_hooks)} post_inst, {len(m.call_gate_hooks)} call_gate',
               file=sys.stderr)
     version = None
     generic_mode = True
@@ -1150,6 +1208,13 @@ def main():
         mm = re.fullmatch(re.escape(args.name) + r'_(\d{3})\.c', fn)
         if mm and int(mm.group(1)) >= nchunks:
             os.remove(os.path.join(args.outdir, fn))
+    if not args.limit:
+        expected_hooks = m.bcond_hooks | m.post_inst_hooks | m.call_gate_hooks
+        missing_hooks = sorted(expected_hooks - m._emitted_hooks)
+        if missing_hooks:
+            raise RuntimeError(
+                f'{args.name}: expected Build-ID hook(s) were not emitted for {bid16}: '
+                + ', '.join(hx(x) for x in missing_hooks))
     import io
     thunk_path = os.path.join(args.outdir, f'{args.name}_thunk.c')
     if aliases:  # a thunk per merged-span boundary: re-enters the merged function at its label

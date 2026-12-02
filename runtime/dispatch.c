@@ -289,24 +289,204 @@ void rt_fatal_trace(void) {
     abort();
 }
 
+extern bool gl_backend_effective_60fps(void);
 extern bool yw1_cam60_fix_active(void);
 
+static _Atomic uint64_t s_hits_cam60;
+static _Atomic uint64_t s_hits_vc_analog;
+static _Atomic uint64_t s_hits_vc_digital;
+static _Atomic uint64_t s_hits_cam_pitch;
+static _Atomic uint64_t s_hits_cam_yaw;
+static _Atomic uint64_t s_hits_cmnd_run;
+static _Atomic uint64_t s_hits_cmnd_skip;
+
+enum { YW1_CMND_ACCUM_SLOTS = 16 };
+typedef struct {
+    uint64_t seq_ptr;
+    uint64_t last_epoch;
+    float accum;
+} Yw1CmndSeqSlot;
+
+static pthread_mutex_t s_cmnd_lock = PTHREAD_MUTEX_INITIALIZER;
+static Yw1CmndSeqSlot s_cmnd_slots[YW1_CMND_ACCUM_SLOTS];
+static uint64_t s_cmnd_epoch;
+
+static inline bool yw1_guest_ptr_valid(uint64_t addr, uint64_t align_mask, uint64_t span) {
+    return addr >= GUEST_LO && addr <= GUEST_HI - span && (addr & align_mask) == 0;
+}
+
+static inline float yw1_get_sreg(const Cpu *c, unsigned reg) {
+    uint32_t bits = (uint32_t)(c->v[reg] & 0xffffffffu);
+    union { uint32_t u; float f; } cvt = { .u = bits };
+    return cvt.f;
+}
+
+static inline void yw1_set_sreg(Cpu *c, unsigned reg, float val) {
+    union { uint32_t u; float f; } cvt = { .f = val };
+    c->v[reg] = (c->v[reg] & ~((__uint128_t)0xffffffffu)) | (__uint128_t)cvt.u;
+}
+
+// Compute per-frame 30Hz normalization ratio from lxpCLoop::dt_out (1.0 -> 0.5x at 60 FPS, 2.0 -> 1.0x at 30Hz).
+static float yw1_step_30hz(const GameAddrs *ga) {
+    if (!ga || !ga->pacing_off || !ga->pacing_dt_out_off) return 0.5f;
+    uint64_t pacing = MAIN_BASE + ga->pacing_off;
+    if (!yw1_guest_ptr_valid(pacing, 7u, ga->pacing_dt_out_off + 4u)) return 0.5f;
+    float dt60 = *(const volatile float *)(uintptr_t)(pacing + ga->pacing_dt_out_off);
+    if (!(dt60 > 0.0f)) return 0.5f;
+    float scale = dt60 * 0.5f;
+    if (scale < 0.25f) scale = 0.25f;
+    if (scale > 1.0f) scale = 1.0f;
+    return scale;
+}
+
+static int yw1_scale_sreg_hook(Cpu *c, const GameAddrs *ga, unsigned reg,
+                               _Atomic uint64_t *hits, atomic_flag *logged_once,
+                               const char *tag, uint64_t site) {
+    float scale = yw1_step_30hz(ga);
+    yw1_set_sreg(c, reg, yw1_get_sreg(c, reg) * scale);
+    atomic_fetch_add_explicit(hits, 1, memory_order_relaxed);
+    if (!atomic_flag_test_and_set(logged_once)) {
+        LOG("[true60-fix] %s normalization active (scale=%.3fx at 0x%llx)\n",
+            tag, (double)scale, (unsigned long long)site);
+    }
+    return 0;
+}
+
+// Gate CMNDEVENT_s3 `.xq` VM step calls so 60 FPS advances the sequence clock at 30Hz while rendering at 60Hz.
+static int yw1_cmnd_seq_gate(Cpu *c, const GameAddrs *ga, int idx, uint64_t site) {
+    uint64_t seq = c->x[0];
+    if (!seq) {
+        atomic_fetch_add_explicit(&s_hits_cmnd_run, 1, memory_order_relaxed);
+        return 0;
+    }
+
+    float step_30hz = yw1_step_30hz(ga);
+    bool allow_step = true;
+
+    pthread_mutex_lock(&s_cmnd_lock);
+    uint64_t epoch = ++s_cmnd_epoch;
+    int match = -1;
+    int free_idx = -1;
+    int lru_idx = 0;
+    uint64_t lru_epoch = UINT64_MAX;
+    for (int i = 0; i < YW1_CMND_ACCUM_SLOTS; i++) {
+        if (s_cmnd_slots[i].seq_ptr == seq) {
+            match = i;
+            break;
+        }
+        if (s_cmnd_slots[i].seq_ptr == 0 && free_idx < 0) free_idx = i;
+        if (s_cmnd_slots[i].last_epoch < lru_epoch) {
+            lru_epoch = s_cmnd_slots[i].last_epoch;
+            lru_idx = i;
+        }
+    }
+
+    if (idx == 3) {
+        // State 6 outro cleanup runs once immediately before returning exit state; clear slot cleanly.
+        if (match >= 0) s_cmnd_slots[match] = (Yw1CmndSeqSlot){0};
+        allow_step = true;
+    } else {
+        int slot_idx = (match >= 0) ? match : (free_idx >= 0 ? free_idx : lru_idx);
+        Yw1CmndSeqSlot *slot = &s_cmnd_slots[slot_idx];
+        bool is_new = (match < 0);
+        slot->seq_ptr = seq;
+        slot->last_epoch = epoch;
+
+        if (idx == 0) {
+            // State 2 intro start pushes a label and advances immediately; allow frame 0 cleanly.
+            slot->accum = 0.0f;
+            allow_step = true;
+        } else {
+            if (is_new) {
+                slot->accum = 1.0f;
+            } else {
+                slot->accum += step_30hz;
+                if (slot->accum > 2.0f) slot->accum = 2.0f;
+            }
+            if (slot->accum >= 0.9999f) {
+                slot->accum -= 1.0f;
+                if (slot->accum < 0.0f) slot->accum = 0.0f;
+                allow_step = true;
+            } else {
+                allow_step = false;
+            }
+        }
+    }
+    pthread_mutex_unlock(&s_cmnd_lock);
+
+    if (allow_step) {
+        atomic_fetch_add_explicit(&s_hits_cmnd_run, 1, memory_order_relaxed);
+        static atomic_flag s_logged_cmnd = ATOMIC_FLAG_INIT;
+        if (!atomic_flag_test_and_set(&s_logged_cmnd)) {
+            LOG("[true60-fix] cmnd .xq 30Hz accumulator active (step=%.3fx at 0x%llx)\n",
+                (double)step_30hz, (unsigned long long)site);
+        }
+        return 0;
+    }
+
+    // Checked at all 4 CMNDEVENT_s3 bl 0x2daa50 sites: callers discard x0/w0, zeroing x0 is safe on skip.
+    c->x[0] = 0;
+    atomic_fetch_add_explicit(&s_hits_cmnd_skip, 1, memory_order_relaxed);
+    return 1;
+}
+
+void dispatch_log_60fps_hook_summary(void) {
+    LOG("[true60-probe] hits cam60=%llu vcursor_analog=%llu vcursor_digital=%llu "
+        "cam_pitch=%llu cam_yaw=%llu cmnd_run=%llu cmnd_skip=%llu\n",
+        (unsigned long long)atomic_load_explicit(&s_hits_cam60, memory_order_relaxed),
+        (unsigned long long)atomic_load_explicit(&s_hits_vc_analog, memory_order_relaxed),
+        (unsigned long long)atomic_load_explicit(&s_hits_vc_digital, memory_order_relaxed),
+        (unsigned long long)atomic_load_explicit(&s_hits_cam_pitch, memory_order_relaxed),
+        (unsigned long long)atomic_load_explicit(&s_hits_cam_yaw, memory_order_relaxed),
+        (unsigned long long)atomic_load_explicit(&s_hits_cmnd_run, memory_order_relaxed),
+        (unsigned long long)atomic_load_explicit(&s_hits_cmnd_skip, memory_order_relaxed));
+}
+
 int rt_hook(Cpu *c, uint64_t site) {
-    (void)c;
+    const GameVersion *gv = game_version();
+    const GameAddrs *ga = gv ? gv->addrs : NULL;
+    if (!ga || site <= MAIN_BASE) return 0;
+    uint64_t off = site - MAIN_BASE;
+
     // ywCCamera_Rpg::Update+0x18e8 (`tbnz w19, #0`): skips initializing Eye/LookAt interpolators
     // whenever (uint32_t)dt is odd (dt == 1.0f at 60 FPS), freezing camera follow until jitter or
     // the hard-snap failsafe triggers. Site offset comes from the active GameVersion table.
-    const GameVersion *gv = game_version();
-    const GameAddrs *ga = gv ? gv->addrs : NULL;
-    if (ga && ga->cam60_hook_off != 0 && site == MAIN_BASE + ga->cam60_hook_off && yw1_cam60_fix_active()) {
-        static atomic_flag s_logged = ATOMIC_FLAG_INIT;
-        if (!atomic_flag_test_and_set(&s_logged)) {
+    if (ga->cam60_hook_off != 0 && off == ga->cam60_hook_off && yw1_cam60_fix_active()) {
+        atomic_fetch_add_explicit(&s_hits_cam60, 1, memory_order_relaxed);
+        static atomic_flag s_logged_cam60 = ATOMIC_FLAG_INIT;
+        if (!atomic_flag_test_and_set(&s_logged_cam60)) {
             LOG("[cam60-fix] active for %s (%.16s) at 0x%llx\n",
                 (gv && gv->key) ? gv->key : "unknown",
                 (gv && gv->build_id) ? gv->build_id : "unknown",
                 (unsigned long long)site);
         }
         return 1;
+    }
+
+    // All true-60fps scaling/gating hooks stay completely inactive in 30 FPS mode.
+    if (!c || !gl_backend_effective_60fps()) return 0;
+
+    if (ga->vcursor_analog_hook_off != 0 && off == ga->vcursor_analog_hook_off) {
+        static atomic_flag s_logged_vca = ATOMIC_FLAG_INIT;
+        return yw1_scale_sreg_hook(c, ga, 3u, &s_hits_vc_analog, &s_logged_vca, "vcursor-analog", site);
+    }
+    if (ga->vcursor_digital_hook_off != 0 && off == ga->vcursor_digital_hook_off) {
+        static atomic_flag s_logged_vcd = ATOMIC_FLAG_INIT;
+        return yw1_scale_sreg_hook(c, ga, 4u, &s_hits_vc_digital, &s_logged_vcd, "vcursor-digital", site);
+    }
+    if (ga->cam_pitch_hook_off != 0 && off == ga->cam_pitch_hook_off) {
+        static atomic_flag s_logged_pitch = ATOMIC_FLAG_INIT;
+        return yw1_scale_sreg_hook(c, ga, 3u, &s_hits_cam_pitch, &s_logged_pitch, "cam-pitch", site);
+    }
+    if (ga->cam_yaw_hook_off != 0 && off == ga->cam_yaw_hook_off) {
+        static atomic_flag s_logged_yaw = ATOMIC_FLAG_INIT;
+        return yw1_scale_sreg_hook(c, ga, 2u, &s_hits_cam_yaw, &s_logged_yaw, "cam-yaw", site);
+    }
+
+    for (int i = 0; i < 4; i++) {
+        if (ga->cmnd_seq_hook_offs[i] != 0 && off == ga->cmnd_seq_hook_offs[i]) {
+            return yw1_cmnd_seq_gate(c, ga, i, site);
+        }
     }
     return 0;
 }

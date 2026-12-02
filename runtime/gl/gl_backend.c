@@ -34,7 +34,9 @@ static SDL_GLContext s_gl_ctx;
 static atomic_bool s_win_focused = true;
 static atomic_bool s_quitting;
 static atomic_uint_fast64_t s_frames;
-static int s_swap_interval = 1;
+static int s_swap_interval = 0;
+static atomic_int s_guest_swap_interval = -1;
+static atomic_uint_fast64_t s_disp_59_61_period_ns;
 static atomic_flag s_quit_once = ATOMIC_FLAG_INIT;
 static atomic_int s_win_w = 1280;
 static atomic_int s_win_h = 720;
@@ -253,12 +255,17 @@ static void probe_log_snapshot(uint64_t frame, uint64_t now_ns, const char *reas
 }
 
 static int vsync_interval_from_settings(void) {
-    switch (g_settings.vsync_mode) {
-    case VSYNC_FIFO: return 1;
-    case VSYNC_IMMEDIATE: return 0;
-    case VSYNC_MAILBOX:
-    default: return -1;
+    int mode = __atomic_load_n(&g_settings.vsync_mode, __ATOMIC_RELAXED);
+    return (mode == VSYNC_FIFO) ? 1 : 0;
+}
+
+uint64_t gl_backend_vi_period_ns(void) {
+    int mode = __atomic_load_n(&g_settings.vsync_mode, __ATOMIC_RELAXED);
+    if (mode == VSYNC_FIFO && rt_effective_speed_pct() == 100u) {
+        uint64_t disp_ns = atomic_load_explicit(&s_disp_59_61_period_ns, memory_order_acquire);
+        if (disp_ns >= 16393443ull && disp_ns <= 17241379ull) return disp_ns;
     }
+    return 16666667ull;
 }
 
 static void target_size_from_settings(int *w_out, int *h_out) {
@@ -292,6 +299,22 @@ static void update_cached_metrics_main_thread(SDL_Window *win) {
     atomic_store_explicit(&s_pix_h, ph, memory_order_relaxed);
     atomic_store_explicit(&s_density_x1000, (int)(pd * 1000.0f + 0.5f), memory_order_relaxed);
     atomic_store_explicit(&s_disp_scale_x1000, (int)(ds * 1000.0f + 0.5f), memory_order_relaxed);
+
+    uint64_t disp_ns = 0;
+    SDL_DisplayID did = SDL_GetDisplayForWindow(win);
+    const SDL_DisplayMode *dm = did ? SDL_GetCurrentDisplayMode(did) : NULL;
+    if (dm) {
+        double hz = 0.0;
+        if (dm->refresh_rate_numerator > 0 && dm->refresh_rate_denominator > 0) {
+            hz = (double)dm->refresh_rate_numerator / (double)dm->refresh_rate_denominator;
+        } else if (dm->refresh_rate > 0.0f) {
+            hz = (double)dm->refresh_rate;
+        }
+        if (hz >= 58.0 && hz <= 61.0) {
+            disp_ns = (uint64_t)(1000000000.0 / hz + 0.5);
+        }
+    }
+    atomic_store_explicit(&s_disp_59_61_period_ns, disp_ns, memory_order_release);
 }
 
 void gl_backend_refresh_metrics(void) {
@@ -419,7 +442,8 @@ void gl_backend_window_init(void) {
 
     s_gl_ctx = SDL_GL_CreateContext(s_window);
     if (!s_gl_ctx) FATAL("SDL_GL_CreateContext (4.5 Compatibility): %s\n", SDL_GetError());
-    gl_backend_apply_pending_vsync();
+    atomic_store_explicit(&s_pending_swap_interval, -99, memory_order_release);
+    gl_backend_apply_vsync_mode();
 
     // Pre-resolve all host GL procedures while the context is temporarily current on the main thread,
     // so guest eglGetProcAddress calls succeed even before eglMakeCurrent on the render thread.
@@ -471,6 +495,7 @@ void gl_backend_quit(void) {
             (unsigned long long)s_probe_logic_frames, elapsed_s, swap_fps, logic_fps,
             (unsigned long long)s_exp_60fps_overrides, s_swap_interval,
             (unsigned long long)s_probe_movie_start_frame, s_probe_movie_start_ms, s_probe_movie_end_ms);
+        dispatch_log_60fps_hook_summary();
     }
     input_shutdown();
     gl_hle_log_summary();
@@ -492,21 +517,26 @@ void gl_backend_get_cached_metrics(int *win_w, int *win_h, int *pix_w, int *pix_
 void gl_backend_set_loading(bool loading) { atomic_store_explicit(&s_loading, loading, memory_order_release); }
 bool gl_backend_is_loading(void) { return atomic_load_explicit(&s_loading, memory_order_acquire); }
 
+void gl_backend_request_vsync_apply(void) {
+    atomic_store_explicit(&s_pending_swap_interval, vsync_interval_from_settings(), memory_order_release);
+}
+
+void gl_backend_apply_vsync_mode(void) {
+    int want = (rt_effective_speed_pct() > 100u) ? 0 : vsync_interval_from_settings();
+    if (s_window && SDL_GL_GetCurrentContext()) {
+        if (!SDL_GL_SetSwapInterval(want) && want != 0) {
+            LOG("[gl] SDL_GL_SetSwapInterval(%d) failed (%s), falling back to 0\n", want, SDL_GetError());
+            SDL_GL_SetSwapInterval(0);
+            want = 0;
+        }
+    }
+    s_swap_interval = want;
+}
+
 void gl_backend_apply_pending_vsync(void) {
     int want = atomic_exchange_explicit(&s_pending_swap_interval, -99, memory_order_acq_rel);
     if (want == -99) return;
-    if (want < 0) {
-        if (!SDL_GL_SetSwapInterval(-1)) {
-            LOG("[gl] adaptive vsync (-1) unsupported, falling back to vsync=1\n");
-            SDL_GL_SetSwapInterval(1);
-            s_swap_interval = 1;
-        } else {
-            s_swap_interval = -1;
-        }
-    } else {
-        SDL_GL_SetSwapInterval(want);
-        s_swap_interval = want;
-    }
+    gl_backend_apply_vsync_mode();
 }
 
 void gl_backend_apply_window_settings(void) {
@@ -579,21 +609,22 @@ bool gl_backend_make_current(bool make_null) {
         LOG("[gl] SDL_GL_MakeCurrent(ctx) failed: %s\n", SDL_GetError());
         return false;
     }
-    SDL_GL_SetSwapInterval(s_swap_interval);
-    gl_backend_apply_pending_vsync();
+    gl_backend_apply_vsync_mode();
+    atomic_store_explicit(&s_pending_swap_interval, -99, memory_order_release);
     gl_hle_init_procs();
     gl_hle_ensure_virtual_fbo();
     return true;
 }
 
 void gl_backend_set_swap_interval(int interval) {
-    s_swap_interval = interval;
-    if (s_window && SDL_GL_GetCurrentContext()) SDL_GL_SetSwapInterval(interval);
+    atomic_store_explicit(&s_guest_swap_interval, interval, memory_order_release);
+    gl_backend_apply_vsync_mode();
 }
 
 void gl_backend_swap_buffers(void) {
     static bool s_speed_vsync_overridden;
-    static uint64_t s_last_swap_ns;
+    static uint64_t s_pacer_next_ns;
+    static uint64_t s_pacer_target_ns;
     if (!s_window || atomic_load_explicit(&s_quitting, memory_order_acquire)) return;
     if (rt_reboot_requested()) {
         gl_imgui_overlay_shutdown();
@@ -684,25 +715,34 @@ void gl_backend_swap_buffers(void) {
     uint32_t eff_pct = rt_effective_speed_pct();
     if (eff_pct > 100) {
         if (!s_speed_vsync_overridden || s_swap_interval != 0) {
-            SDL_GL_SetSwapInterval(0);
+            if (s_window && SDL_GL_GetCurrentContext()) SDL_GL_SetSwapInterval(0);
             s_swap_interval = 0;
             s_speed_vsync_overridden = true;
         }
         uint64_t base_frame_ns = want_exp_60fps ? 16666667ull : 33333333ull;
         uint64_t target_frame_ns = (base_frame_ns * 100ull) / eff_pct;
         uint64_t now_ns = plat_now_ns();
-        if (s_last_swap_ns > 0 && now_ns - s_last_swap_ns < target_frame_ns) {
-            plat_sleep_until_ns(s_last_swap_ns + target_frame_ns);
-            now_ns = plat_now_ns();
+        if (s_pacer_next_ns == 0 || target_frame_ns != s_pacer_target_ns ||
+            now_ns > s_pacer_next_ns + target_frame_ns * 3ull) {
+            s_pacer_next_ns = now_ns + target_frame_ns;
+            s_pacer_target_ns = target_frame_ns;
+        } else {
+            if (now_ns < s_pacer_next_ns) {
+                plat_sleep_until_ns(s_pacer_next_ns);
+            }
+            s_pacer_next_ns += target_frame_ns;
         }
-        s_last_swap_ns = now_ns;
     } else {
-        s_last_swap_ns = 0;
+        s_pacer_next_ns = 0;
+        s_pacer_target_ns = 0;
         if (s_speed_vsync_overridden) {
             s_speed_vsync_overridden = false;
-            atomic_store_explicit(&s_pending_swap_interval, vsync_interval_from_settings(), memory_order_release);
+            gl_backend_request_vsync_apply();
         }
         gl_backend_apply_pending_vsync();
+        if (s_swap_interval != vsync_interval_from_settings()) {
+            gl_backend_apply_vsync_mode();
+        }
     }
     gl_hle_blit_virtual_fbo(pw, ph);
     gl_imgui_render_in_game_overlay(frame, win_w, win_h, pw, ph, density);

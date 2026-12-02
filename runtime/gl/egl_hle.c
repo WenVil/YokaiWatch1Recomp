@@ -113,7 +113,7 @@ HLE_FUNC("eglSwapBuffers", hle_eglSwapBuffers) {
 
 HLE_FUNC("eglSwapInterval", hle_eglSwapInterval) {
     int interval = (int)(int32_t)(uint32_t)c->x[1];
-    LOG("[egl] eglSwapInterval(%d)\n", interval);
+    LOG("[egl] eglSwapInterval(%d) (recorded; host vsync_mode controls SwapInterval)\n", interval);
     gl_backend_set_swap_interval(interval);
     c->x[0] = 1;
 }

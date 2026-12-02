@@ -21,8 +21,13 @@ typedef struct GameAddrs {
     uint64_t pacing_base_fps_off;    // lxpCLoop::base_fps (+0x7d8)
     uint64_t pacing_ratio_off;       // lxpCLoop::ratio (+0x7dc)
     uint64_t pacing_flag_off;        // lxpCLoop::flag (+0x7e0)
-    uint64_t pacing_dt_out_off;      // lxpCLoop::dt_out (+0x131c)
-    uint64_t pacing_time_scale_off;  // lxpCLoop::time_scale (+0x1328)
+    uint64_t pacing_dt_out_off;       // lxpCLoop::dt_out (+0x131c)
+    uint64_t pacing_time_scale_off;   // lxpCLoop::time_scale (+0x1328)
+    uint64_t vcursor_analog_hook_off; // MenuWatchMap lens virtual cursor analog speed post-inst hook
+    uint64_t vcursor_digital_hook_off;// MenuWatchMap lens virtual cursor digital speed post-inst hook
+    uint64_t cam_pitch_hook_off;      // ywCCamera_Rpg::vt[9] pitch delta post-inst hook
+    uint64_t cam_yaw_hook_off;        // ywCCamera_Rpg::Update yaw constant post-inst hook
+    uint64_t cmnd_seq_hook_offs[4];   // CMNDEVENT_s3 `.xq` VM step call-gate hooks (bl 0x2daa50 / 0x2dab50)
 } GameAddrs;
 
 // The selected table (NULL until game_version_select succeeds).

@@ -462,7 +462,7 @@ static void tab_display(float scale) {
     const char *vsync_opts[3] = {ui_tr(STR_VSYNC_MAILBOX), ui_tr(STR_VSYNC_FIFO), ui_tr(STR_VSYNC_IMMEDIATE)};
     if (opt_choice(ui_tr(STR_OPT_VSYNC), &g_settings.vsync_mode, vsync_opts, 3, VSYNC_MAILBOX,
                    ui_tr(STR_OPT_VSYNC_DESC), false)) {
-        ui_request_window_apply();
+        gl_backend_request_vsync_apply();
         settings_save();
     }
 

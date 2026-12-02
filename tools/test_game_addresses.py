@@ -53,14 +53,14 @@ def _find_clang() -> str | None:
     return None
 
 
-def _read_bcond_hook_sites() -> dict:
+def _read_hook_sites(name: str) -> dict:
     tree = ast.parse((TOOLS / 'gen.py').read_text(encoding='utf-8'))
     for node in tree.body:
         if isinstance(node, ast.Assign):
             for tgt in node.targets:
-                if isinstance(tgt, ast.Name) and tgt.id == 'BCOND_HOOK_SITES':
+                if isinstance(tgt, ast.Name) and tgt.id == name:
                     return ast.literal_eval(node.value)
-    raise AssertionError('BCOND_HOOK_SITES not found in tools/gen.py')
+    raise AssertionError(f'{name} not found in tools/gen.py')
 
 
 def test_python_versions_and_universal():
@@ -109,10 +109,24 @@ def test_python_versions_and_universal():
 
 
 def test_gen_hook_sites_consistency():
-    sites = _read_bcond_hook_sites()
-    assert sites.get(('main', V130_BID[:16])) == {0x198958}, sites
-    assert sites.get(('main', V140_BID[:16])) == {0x198968}, sites
-    assert set(sites.keys()) == {('main', V130_BID[:16]), ('main', V140_BID[:16])}
+    k130 = ('main', V130_BID[:16])
+    k140 = ('main', V140_BID[:16])
+    expected_keys = {k130, k140}
+
+    bcond = _read_hook_sites('BCOND_HOOK_SITES')
+    assert bcond.get(k130) == {0x198958}, bcond
+    assert bcond.get(k140) == {0x198968}, bcond
+    assert set(bcond.keys()) == expected_keys
+
+    post_inst = _read_hook_sites('POST_INST_HOOK_SITES')
+    assert post_inst.get(k130) == {0x2c3218, 0x2c3358, 0x196ee4, 0x19a050}, post_inst
+    assert post_inst.get(k140) == {0x2c3318, 0x2c3458, 0x196ef4, 0x19a060}, post_inst
+    assert set(post_inst.keys()) == expected_keys
+
+    call_gate = _read_hook_sites('CALL_GATE_HOOK_SITES')
+    assert call_gate.get(k130) == {0x1437d0, 0x1437e0, 0x14381c, 0x143874}, call_gate
+    assert call_gate.get(k140) == {0x1437e0, 0x1437f0, 0x14382c, 0x143884}, call_gate
+    assert set(call_gate.keys()) == expected_keys
 
 
 def test_native_c_table():
@@ -177,6 +191,14 @@ int main(int argc, char **argv) {{
     assert(v130->addrs->pacing_flag_off == 0x7e0ull);
     assert(v130->addrs->pacing_dt_out_off == 0x131cull);
     assert(v130->addrs->pacing_time_scale_off == 0x1328ull);
+    assert(v130->addrs->vcursor_analog_hook_off == 0x2c3218ull);
+    assert(v130->addrs->vcursor_digital_hook_off == 0x2c3358ull);
+    assert(v130->addrs->cam_pitch_hook_off == 0x196ee4ull);
+    assert(v130->addrs->cam_yaw_hook_off == 0x19a050ull);
+    assert(v130->addrs->cmnd_seq_hook_offs[0] == 0x1437d0ull);
+    assert(v130->addrs->cmnd_seq_hook_offs[1] == 0x1437e0ull);
+    assert(v130->addrs->cmnd_seq_hook_offs[2] == 0x14381cull);
+    assert(v130->addrs->cmnd_seq_hook_offs[3] == 0x143874ull);
 
     assert(v140->addrs->pacing_off == 0x8c3d60ull);
     assert(v140->addrs->cam60_hook_off == 0x198968ull);
@@ -191,19 +213,33 @@ int main(int argc, char **argv) {{
     assert(v140->addrs->pacing_flag_off == 0x7e0ull);
     assert(v140->addrs->pacing_dt_out_off == 0x131cull);
     assert(v140->addrs->pacing_time_scale_off == 0x1328ull);
+    assert(v140->addrs->vcursor_analog_hook_off == 0x2c3318ull);
+    assert(v140->addrs->vcursor_digital_hook_off == 0x2c3458ull);
+    assert(v140->addrs->cam_pitch_hook_off == 0x196ef4ull);
+    assert(v140->addrs->cam_yaw_hook_off == 0x19a060ull);
+    assert(v140->addrs->cmnd_seq_hook_offs[0] == 0x1437e0ull);
+    assert(v140->addrs->cmnd_seq_hook_offs[1] == 0x1437f0ull);
+    assert(v140->addrs->cmnd_seq_hook_offs[2] == 0x14382cull);
+    assert(v140->addrs->cmnd_seq_hook_offs[3] == 0x143884ull);
 
     char why[256] = {{0}};
     assert(game_version_select(dir130, why, sizeof why));
     assert(game_version() == v130 && g_ga == v130->addrs);
     assert(GA(cam60_hook_off) == 0x198958ull);
+    assert(GA(vcursor_analog_hook_off) == 0x2c3218ull);
 
     assert(game_version_select(dir140, why, sizeof why));
     assert(game_version() == v140 && g_ga == v140->addrs);
     assert(GA(cam60_hook_off) == 0x198968ull);
+    assert(GA(vcursor_analog_hook_off) == 0x2c3318ull);
 
     assert(game_version_select(dir_uni, why, sizeof why));
     assert(strcmp(game_version()->key, "vyw1_universal") == 0);
-    assert(g_ga->pacing_off == 0 && g_ga->cam60_hook_off == 0);
+    assert(g_ga->pacing_off == 0 && g_ga->cam60_hook_off == 0 &&
+           g_ga->vcursor_analog_hook_off == 0 && g_ga->vcursor_digital_hook_off == 0 &&
+           g_ga->cam_pitch_hook_off == 0 && g_ga->cam_yaw_hook_off == 0 &&
+           g_ga->cmnd_seq_hook_offs[0] == 0 && g_ga->cmnd_seq_hook_offs[1] == 0 &&
+           g_ga->cmnd_seq_hook_offs[2] == 0 && g_ga->cmnd_seq_hook_offs[3] == 0);
     return 0;
 }}
 """

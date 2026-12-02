@@ -168,18 +168,30 @@ uint64_t plat_thread_cpu_ns(void) {
 
 void plat_sleep_until_ns(uint64_t t) {
     static __thread HANDLE timer;
-    if (!timer) {
+    static __thread bool timer_checked;
+    if (!timer_checked) {
+        timer_checked = true;
         timer = CreateWaitableTimerExW(NULL, NULL, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
-        if (!timer) timer = CreateWaitableTimerExW(NULL, NULL, 0, TIMER_ALL_ACCESS);
     }
+    const uint64_t spin_ns = timer ? 1200000ull : 2000000ull;  // ~1.2 ms YieldProcessor spin absorbs Windows timer jitter
     for (;;) {
         uint64_t now = plat_now_ns();
         if (now >= t) return;
         uint64_t left = t - now;
-        if (left < 200000) { YieldProcessor(); continue; }  // last 0.2 ms: spin (timer slack)
-        LARGE_INTEGER due = {.QuadPart = -(LONGLONG)((left - 100000) / 100)};  // relative, 100 ns units
-        if (!timer || !SetWaitableTimer(timer, &due, 0, NULL, NULL, FALSE)) { Sleep(1); continue; }
-        WaitForSingleObject(timer, INFINITE);
+        if (left <= spin_ns) {
+            YieldProcessor();
+            continue;
+        }
+        if (timer) {
+            LARGE_INTEGER due = {.QuadPart = -(LONGLONG)((left - spin_ns) / 100ull)};  // relative, 100 ns units
+            if (due.QuadPart < 0 && SetWaitableTimer(timer, &due, 0, NULL, NULL, FALSE)) {
+                WaitForSingleObject(timer, INFINITE);
+                continue;
+            }
+        }
+        // Graceful fallback to Sleep() when high-res waitable timer is unsupported
+        DWORD sleep_ms = (left > 2500000ull) ? (DWORD)((left - 2000000ull) / 1000000ull) : 1u;
+        Sleep(sleep_ms);
     }
 }
 

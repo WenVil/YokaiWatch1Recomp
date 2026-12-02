@@ -27,7 +27,10 @@ void gl_backend_get_cached_metrics(int *win_w, int *win_h, int *pix_w, int *pix_
 float gl_backend_display_scale(void);
 void gl_backend_refresh_metrics(void);
 void gl_backend_apply_window_settings(void);
+void gl_backend_request_vsync_apply(void);
+void gl_backend_apply_vsync_mode(void);
 void gl_backend_apply_pending_vsync(void);
+uint64_t gl_backend_vi_period_ns(void);
 void gl_backend_set_loading(bool loading);
 bool gl_backend_is_loading(void);
 uint64_t gl_backend_present_count(void);

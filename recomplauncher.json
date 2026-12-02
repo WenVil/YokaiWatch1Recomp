@@ -210,7 +210,7 @@
       "id": "vsync_mode",
       "label": "V-Sync",
       "group": "Display",
-      "help": "Mailbox gives smooth frames without tearing and low latency. FIFO caps to refresh rate; Immediate minimizes latency.",
+      "help": "Host-controlled V-Sync (guest eglSwapInterval calls cannot override it). Mailbox gives locked 60.00 FPS without tearing on high-refresh/dGPU setups; FIFO caps to display refresh; Immediate minimizes latency.",
       "choices": [
         {
           "label": "Mailbox (Fast)",
@@ -272,7 +272,7 @@
       "id": "fps_mode",
       "label": "Frame rate",
       "group": "Display",
-      "help": "Selects native 60 FPS with smoothed follow camera (JP v1.3.0 & v1.4.0) or original 30 FPS.",
+      "help": "Selects locked 60 FPS with smoothed follow camera, 60 FPS Watch lens/battle minigame timing fixes (JP v1.3.0 & v1.4.0), or original 30 FPS.",
       "choices": [
         {
           "label": "60 FPS (Recommended)",

@@ -41,16 +41,9 @@ static bool id_eq(const char *a, const char *b) {
 #endif
 }
 
-// Accepts the current GAMELIB_ID-<build16>, plus the frozen v1.0.0-beta1/beta2
-// GAMELIB_ID for JP v1.3.0 (B6E172353E696E65) so existing v1.3.0 user DLLs load
-// without recompilation when runtime/cpu.h ABI is unchanged.
+// Requires an exact match against the current GAMELIB_ID-<build16>.
 static bool id_accepted(const char *have, const char *want) {
-    if (id_eq(have, want)) return true;
-    const char *dash = want ? strrchr(want, '-') : NULL;
-    if (dash && id_eq(dash + 1, "B6E172353E696E65")) {
-        return id_eq(have, "680b5f5a53fb5c53-B6E172353E696E65");
-    }
-    return false;
+    return id_eq(have, want);
 }
 
 // The library's id file (<library>.id, written next to it by the build): its id (gamelib_full_id), read without
@@ -160,9 +153,6 @@ static const GameLibTables *open_lib(const char *path, const char *want) {
             t ? t->abi : 0, t && t->id ? t->id : "<null>", want);
         snprintf(g_error, sizeof g_error, "%s was built for another version", path);
         return NULL;  // (left loaded: nothing of it runs)
-    }
-    if (!id_eq(t->id, want)) {
-        LOG("[gamelib] accepting legacy v1.3.0 gamelib id=%s (ABI %u compatible)\n", t->id, t->abi);
     }
     return t;
 }
