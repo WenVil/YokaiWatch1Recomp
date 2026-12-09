@@ -31,7 +31,7 @@
 ## 主要特性
 
 - **OpenGL 4.5 硬件渲染、透镜修复、独显首选与高分辨率超采样**：使用虚拟 `1920x1080` 帧缓冲并支持内部分辨率超采样（`res_scale`：`1x` 1080p / `1.5x` 1620p / `2x` 4K 2160p），导出 `NvOptimusEnablement` / `AmdPowerXpressRequestHighPerformance` 自动优先调度独立显卡；采用全版本通用的纯 OpenGL 状态机修复妖怪手表搜索透镜缺陷（自动追踪打包 `D24S8` 离屏模板漏清并抑制模板写入阶段的 AlphaTest，彻底消除奇偶帧闪烁与 ~38° 斜向矩形挖空，兼容所有游戏版本）；支持窗口 / 无边框全屏 / 独占全屏（`window_mode`）、`16:9` 等比或铺满拉伸（`aspect_mode`）及宿主独占控制的多档垂直同步（`mailbox` / `fifo` / `immediate` —— 阻止游戏侧 `eglSwapInterval(1)` 劫持，并结合 Windows 高精度等待计时器解决高刷屏/独显下的 50–59 FPS 掉拍问题，实测稳锁 `60.00 FPS`）。
-- **真 60 帧玩法节奏全修正与实时倍速（`1.0x` ~ `3.0x`）**：同时为 Switch 日版 **`v1.3.0` (`B6E172353E696E65`) 与 `v1.4.0` (`7F35BDFC5DE46CF1`)** 原生解锁 **60 FPS**（默认开启，可在启动器或 `F1` 显示设置中随时热切换回原版 `30 FPS`，`fps_mode`；未验证版本自动安全维持 `30 FPS`）。除 3D 跟随相机平滑插值修复外，还修正了 **60 FPS 模式下的妖怪手表透镜准星/相机转速与战斗必杀技/净化小游戏节奏**（全程保持 60 FPS 流畅运行，不降帧）。支持按 **`F3`** 或设置随时切换 `1.0x` / `1.5x` / `2.0x` / `3.0x` 倍速（`game_speed`），可与 60 帧直接叠加并保持过场影片自动回归 `1.0x`。
+- **真 60 帧玩法节奏全修正与实时倍速（`1.0x` ~ `3.0x`）**：同时为 Switch 日版 **`v1.3.0` (`B6E172353E696E65`) 与 `v1.4.0` (`7F35BDFC5DE46CF1`)** 原生解锁 **60 FPS**（默认开启，可在启动器或 `F1` 显示设置中随时热切换回原版 `30 FPS`，`fps_mode`；未验证版本自动安全维持 `30 FPS`）。包含跟随相机平滑插值、妖怪手表透镜准星/相机转速归一化，以及 **`op_0848` 30 FPS 栅栏放行修复**（根治 60 FPS 下战斗必杀技/净化小游戏结束后卡在 `BattleMenuErMain` `op_0848() < 2.0f` 导致的大招延迟、无法触发与无法按 B 取消问题，并移除 `beta4` 中会吞键的 `CMNDEVENT` 跳帧钩子，全程原生 60 FPS 流畅运行、不降帧）。支持按 **`F3`** 或设置随时切换 `1.0x` / `1.5x` / `2.0x` / `3.0x` 倍速（`game_speed`），可与 60 帧直接叠加并保持过场影片自动回归 `1.0x`。
 - **LayeredFS Mod 覆盖层（`mods/`，原生兼容多语言翻译补丁）**：基于通用 Switch RomFS LayeredFS 挂载机制，无需为单一语种单独适配，放入 `mods/<Mod名称>/romfs/` 即可即插即用（社区已实测**英文补丁**与**西班牙语补丁**均正常运行，同样支持法语、意大利语、民间中文补丁及改模包），增删或切换 Mod 无需重新编译游戏代码。
 - **五国语言高 DPI 启动器与 `F1` 实时覆盖菜单**：启动前端与游戏内设置菜单（`F1` 或手柄 `Minus + Plus`）均完整支持 **简体中文 / 繁體中文 / English / 日本語 / 한국어** 高 DPI 无缺字渲染（加载 Windows ClearType/DirectWrite 系统字体与开源 OFL 字体）。
 - **手柄 / 键鼠 / 触摸全面适配**：提供 Nintendo Switch 物理键位与 Xbox 字母键位预设（注意：`Xbox` 仅重映射手柄输入布局，不会替换游戏内显示的 Switch 按键图标），支持全按键自定义、手柄震动强度调节（`rumble_strength`）以及鼠标点击直接映射触屏交互；设置保存在 `yokaiwatch1.ini`。
@@ -52,14 +52,14 @@
 
 ### 第 1 步：下载并完整解压发行包
 
-从 [WenVil/YokaiWatch1Recomp Releases](https://github.com/WenVil/YokaiWatch1Recomp/releases) 页面（`https://github.com/WenVil/YokaiWatch1Recomp`）下载最新发行包 **`YokaiWatch1Recomp-v1.0.0-beta4-windows.zip`**。
+从 [WenVil/YokaiWatch1Recomp Releases](https://github.com/WenVil/YokaiWatch1Recomp/releases) 页面（`https://github.com/WenVil/YokaiWatch1Recomp`）下载最新发行包 **`YokaiWatch1Recomp-v1.0.0-beta5-windows.zip`**。
 
 > [!WARNING]
 > **务必先将整个 `.zip` 压缩包完整解压到可写的本地目录**（如 `D:\Games\YokaiWatch1Recomp\`），再进入解压目录双击 **`YokaiWatch1Recomp.exe`**。  
 > **切勿直接在 Windows 压缩包预览界面中双击 `.exe`**——程序需要读取同目录下的 DLL、`zig/`、`helper/yw1gen/`、`gamelib-src/` 与字体资源。
 
 > [!TIP]
-> **从 `v1.0.0-beta1` / `beta2` / `beta3` 覆盖升级**：因 **`v1.0.0-beta4`** 为日版 **`v1.3.0`** 与 **`v1.4.0`** 均新增了 8 处 60 FPS 玩法节奏修复钩子（透镜准星/相机转速与必杀技/净化小游戏节奏）并恢复了严格 `GAMELIB_ID` 校验，首次启动将自动重编一次游戏 DLL（约 3–4 分钟），原 `save/` 存档、`yokaiwatch1.ini` 配置与 `mods/` 完全保留。
+> **从 `v1.0.0-beta1` ~ `beta4` 覆盖升级**：因 **`v1.0.0-beta5`** 更新了 60 FPS 钩子集（移除 `beta4` 的跳帧钩子，为日版 **`v1.3.0`** 与 **`v1.4.0`** 接入 `op_0848` 栅栏放行修复），首次启动将自动重编一次游戏 DLL（约 3–4 分钟），原 `save/` 存档、`yokaiwatch1.ini` 配置与 `mods/` 完全保留。
 
 ### 第 2 步：准备合法提取的 `exefs` 与 `romfs` 文件夹
 

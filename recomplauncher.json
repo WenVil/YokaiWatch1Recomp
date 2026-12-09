@@ -272,7 +272,7 @@
       "id": "fps_mode",
       "label": "Frame rate",
       "group": "Display",
-      "help": "Selects locked 60 FPS with smoothed follow camera, 60 FPS Watch lens/battle minigame timing fixes (JP v1.3.0 & v1.4.0), or original 30 FPS.",
+      "help": "Selects locked 60 FPS with smoothed follow camera, 60 FPS Watch lens normalization, and op_0848 Soultimate/purifying barrier fix (JP v1.3.0 & v1.4.0), or original 30 FPS.",
       "choices": [
         {
           "label": "60 FPS (Recommended)",

@@ -27,7 +27,7 @@ typedef struct GameAddrs {
     uint64_t vcursor_digital_hook_off;// MenuWatchMap lens virtual cursor digital speed post-inst hook
     uint64_t cam_pitch_hook_off;      // ywCCamera_Rpg::vt[9] pitch delta post-inst hook
     uint64_t cam_yaw_hook_off;        // ywCCamera_Rpg::Update yaw constant post-inst hook
-    uint64_t cmnd_seq_hook_offs[4];   // CMNDEVENT_s3 `.xq` VM step call-gate hooks (bl 0x2daa50 / 0x2dab50)
+    uint64_t xq_dt_barrier_hook_off;  // XQ op_0848 dt read post-inst hook (`ldr s0, [x8, #0x131c]`)
 } GameAddrs;
 
 // The selected table (NULL until game_version_select succeeds).

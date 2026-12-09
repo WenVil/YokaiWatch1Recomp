@@ -119,14 +119,9 @@ def test_gen_hook_sites_consistency():
     assert set(bcond.keys()) == expected_keys
 
     post_inst = _read_hook_sites('POST_INST_HOOK_SITES')
-    assert post_inst.get(k130) == {0x2c3218, 0x2c3358, 0x196ee4, 0x19a050}, post_inst
-    assert post_inst.get(k140) == {0x2c3318, 0x2c3458, 0x196ef4, 0x19a060}, post_inst
+    assert post_inst.get(k130) == {0x2c3218, 0x2c3358, 0x196ee4, 0x19a050, 0x2e64a0}, post_inst
+    assert post_inst.get(k140) == {0x2c3318, 0x2c3458, 0x196ef4, 0x19a060, 0x2e65a0}, post_inst
     assert set(post_inst.keys()) == expected_keys
-
-    call_gate = _read_hook_sites('CALL_GATE_HOOK_SITES')
-    assert call_gate.get(k130) == {0x1437d0, 0x1437e0, 0x14381c, 0x143874}, call_gate
-    assert call_gate.get(k140) == {0x1437e0, 0x1437f0, 0x14382c, 0x143884}, call_gate
-    assert set(call_gate.keys()) == expected_keys
 
 
 def test_native_c_table():
@@ -195,10 +190,7 @@ int main(int argc, char **argv) {{
     assert(v130->addrs->vcursor_digital_hook_off == 0x2c3358ull);
     assert(v130->addrs->cam_pitch_hook_off == 0x196ee4ull);
     assert(v130->addrs->cam_yaw_hook_off == 0x19a050ull);
-    assert(v130->addrs->cmnd_seq_hook_offs[0] == 0x1437d0ull);
-    assert(v130->addrs->cmnd_seq_hook_offs[1] == 0x1437e0ull);
-    assert(v130->addrs->cmnd_seq_hook_offs[2] == 0x14381cull);
-    assert(v130->addrs->cmnd_seq_hook_offs[3] == 0x143874ull);
+    assert(v130->addrs->xq_dt_barrier_hook_off == 0x2e64a0ull);
 
     assert(v140->addrs->pacing_off == 0x8c3d60ull);
     assert(v140->addrs->cam60_hook_off == 0x198968ull);
@@ -217,29 +209,27 @@ int main(int argc, char **argv) {{
     assert(v140->addrs->vcursor_digital_hook_off == 0x2c3458ull);
     assert(v140->addrs->cam_pitch_hook_off == 0x196ef4ull);
     assert(v140->addrs->cam_yaw_hook_off == 0x19a060ull);
-    assert(v140->addrs->cmnd_seq_hook_offs[0] == 0x1437e0ull);
-    assert(v140->addrs->cmnd_seq_hook_offs[1] == 0x1437f0ull);
-    assert(v140->addrs->cmnd_seq_hook_offs[2] == 0x14382cull);
-    assert(v140->addrs->cmnd_seq_hook_offs[3] == 0x143884ull);
+    assert(v140->addrs->xq_dt_barrier_hook_off == 0x2e65a0ull);
 
     char why[256] = {{0}};
     assert(game_version_select(dir130, why, sizeof why));
     assert(game_version() == v130 && g_ga == v130->addrs);
     assert(GA(cam60_hook_off) == 0x198958ull);
     assert(GA(vcursor_analog_hook_off) == 0x2c3218ull);
+    assert(GA(xq_dt_barrier_hook_off) == 0x2e64a0ull);
 
     assert(game_version_select(dir140, why, sizeof why));
     assert(game_version() == v140 && g_ga == v140->addrs);
     assert(GA(cam60_hook_off) == 0x198968ull);
     assert(GA(vcursor_analog_hook_off) == 0x2c3318ull);
+    assert(GA(xq_dt_barrier_hook_off) == 0x2e65a0ull);
 
     assert(game_version_select(dir_uni, why, sizeof why));
     assert(strcmp(game_version()->key, "vyw1_universal") == 0);
     assert(g_ga->pacing_off == 0 && g_ga->cam60_hook_off == 0 &&
            g_ga->vcursor_analog_hook_off == 0 && g_ga->vcursor_digital_hook_off == 0 &&
            g_ga->cam_pitch_hook_off == 0 && g_ga->cam_yaw_hook_off == 0 &&
-           g_ga->cmnd_seq_hook_offs[0] == 0 && g_ga->cmnd_seq_hook_offs[1] == 0 &&
-           g_ga->cmnd_seq_hook_offs[2] == 0 && g_ga->cmnd_seq_hook_offs[3] == 0);
+           g_ga->xq_dt_barrier_hook_off == 0);
     return 0;
 }}
 """

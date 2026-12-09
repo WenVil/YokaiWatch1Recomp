@@ -8,7 +8,7 @@
 #include "paths.h"
 #include "rt.h"
 
-#define YW1_JP_COMMON_ADDRS(cam60_off, vc_analog_off, vc_digital_off, pitch_off, yaw_off, cmnd0, cmnd1, cmnd2, cmnd3) { \
+#define YW1_JP_COMMON_ADDRS(cam60_off, vc_analog_off, vc_digital_off, pitch_off, yaw_off, xq_dt_barrier_off) { \
     .pacing_off               = 0x8c3d60ull, \
     .cam60_hook_off           = (cam60_off), \
     .cam_mgr_off              = 0x8d19a0ull, \
@@ -26,15 +26,13 @@
     .vcursor_digital_hook_off = (vc_digital_off), \
     .cam_pitch_hook_off       = (pitch_off),      \
     .cam_yaw_hook_off         = (yaw_off),        \
-    .cmnd_seq_hook_offs       = {(cmnd0), (cmnd1), (cmnd2), (cmnd3)}, \
+    .xq_dt_barrier_hook_off   = (xq_dt_barrier_off), \
 }
 
 static const GameAddrs ga_vyw1_jp_v1_3_0 = YW1_JP_COMMON_ADDRS(
-    0x198958ull, 0x2c3218ull, 0x2c3358ull, 0x196ee4ull, 0x19a050ull,
-    0x1437d0ull, 0x1437e0ull, 0x14381cull, 0x143874ull);
+    0x198958ull, 0x2c3218ull, 0x2c3358ull, 0x196ee4ull, 0x19a050ull, 0x2e64a0ull);
 static const GameAddrs ga_vyw1_jp_v1_4_0 = YW1_JP_COMMON_ADDRS(
-    0x198968ull, 0x2c3318ull, 0x2c3458ull, 0x196ef4ull, 0x19a060ull,
-    0x1437e0ull, 0x1437f0ull, 0x14382cull, 0x143884ull);
+    0x198968ull, 0x2c3318ull, 0x2c3458ull, 0x196ef4ull, 0x19a060ull, 0x2e65a0ull);
 static const GameAddrs ga_vyw1_universal = {0};
 static char g_uni_label[64] = "Yo-kai Watch 1 Universal";
 static char g_uni_build_id[41];

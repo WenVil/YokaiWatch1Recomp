@@ -43,29 +43,14 @@ POST_INST_HOOK_SITES = {
         0x2c3358,  # MenuWatchMap lens virtual cursor digital speed (`ldr s4, [x19, #0x3c4]`)
         0x196ee4,  # ywCCamera_Rpg::vt[9] pitch accumulation (`fmul s3, s3, s6`)
         0x19a050,  # ywCCamera_Rpg::Update yaw constant (`ldr s2, [x8, #0x868]`)
+        0x2e64a0,  # XQ op_0848 dt read (`ldr s0, [x8, #0x131c]`): bypass 30 FPS dt < 2.0f barrier
     },
     ('main', '7F35BDFC5DE46CF1'): {
         0x2c3318,  # MenuWatchMap lens virtual cursor analog speed (`ldr s3, [x19, #0x3c4]`)
         0x2c3458,  # MenuWatchMap lens virtual cursor digital speed (`ldr s4, [x19, #0x3c4]`)
         0x196ef4,  # ywCCamera_Rpg::vt[9] pitch accumulation (`fmul s3, s3, s6`)
         0x19a060,  # ywCCamera_Rpg::Update yaw constant (`ldr s2, [x8, #0x8e8]`)
-    },
-}
-
-# Build-ID-guarded call-gate hooks emitted around lifted `bl` calls.
-# When rt_hook returns non-zero at runtime, the guest callee invocation is skipped.
-CALL_GATE_HOOK_SITES = {
-    ('main', 'B6E172353E696E65'): {
-        0x1437d0,  # CMNDEVENT_s3 state 2 intro `.xq` step (`bl #0x2daa50`)
-        0x1437e0,  # CMNDEVENT_s3 state 3 loop `.xq` step (`bl #0x2daa50`)
-        0x14381c,  # CMNDEVENT_s3 state 5 minigame `.xq` step (`bl #0x2daa50`)
-        0x143874,  # CMNDEVENT_s3 state 6 outro `.xq` step (`bl #0x2daa50`)
-    },
-    ('main', '7F35BDFC5DE46CF1'): {
-        0x1437e0,  # CMNDEVENT_s3 state 2 intro `.xq` step (`bl #0x2dab50`)
-        0x1437f0,  # CMNDEVENT_s3 state 3 loop `.xq` step (`bl #0x2dab50`)
-        0x14382c,  # CMNDEVENT_s3 state 5 minigame `.xq` step (`bl #0x2dab50`)
-        0x143884,  # CMNDEVENT_s3 state 6 outro `.xq` step (`bl #0x2dab50`)
+        0x2e65a0,  # XQ op_0848 dt read (`ldr s0, [x8, #0x131c]`): bypass 30 FPS dt < 2.0f barrier
     },
 }
 
@@ -98,7 +83,6 @@ class Module:
         self.mu = None
         self.bcond_hooks = set()
         self.post_inst_hooks = set()
-        self.call_gate_hooks = set()
         self._emitted_hooks = set()
 
     def in_text(self, a):
@@ -530,17 +514,12 @@ class Module:
         return f'if ({ins.cond}) {{ {jump(ins.target)} }}'
 
     def _emit_bl(self, a, t, refs, generic_mode=False):
-        """Emit C for a lifted `bl` call, honoring any Build-ID-guarded call-gate rt_hook site."""
+        """Emit C for a lifted `bl` call."""
         if self.in_text(t):
             refs.add(t)
             pfx = 'c->pc = 0; ' if generic_mode else ''
-            call = f'{pfx}c->x[30] = {hx(a + 4)}; {fname(t)}(c);'
-        else:
-            call = f'c->x[30] = {hx(a + 4)}; c->pc = {hx(t)}; rt_dispatch(c);'
-        if a in self.call_gate_hooks:
-            self._emitted_hooks.add(a)
-            return f'if (rt_hook(c, {hx(a)}) == 0) {{ {call} }}'
-        return call
+            return f'{pfx}c->x[30] = {hx(a + 4)}; {fname(t)}(c);'
+        return f'c->x[30] = {hx(a + 4)}; c->pc = {hx(t)}; rt_dispatch(c);'
 
     def _emit_post_inst(self, a):
         """Emit C for a post-instruction rt_hook call immediately after instruction `a`."""
@@ -921,10 +900,9 @@ def main():
     bid16 = m.nso.build_id[:16].upper()
     m.bcond_hooks = {m.base + off for off in BCOND_HOOK_SITES.get((args.name, bid16), ())}
     m.post_inst_hooks = {m.base + off for off in POST_INST_HOOK_SITES.get((args.name, bid16), ())}
-    m.call_gate_hooks = {m.base + off for off in CALL_GATE_HOOK_SITES.get((args.name, bid16), ())}
-    if m.bcond_hooks or m.post_inst_hooks or m.call_gate_hooks:
+    if m.bcond_hooks or m.post_inst_hooks:
         print(f'{args.name}: enabling Build-ID-guarded hooks for {bid16}: '
-              f'{len(m.bcond_hooks)} bcond, {len(m.post_inst_hooks)} post_inst, {len(m.call_gate_hooks)} call_gate',
+              f'{len(m.bcond_hooks)} bcond, {len(m.post_inst_hooks)} post_inst',
               file=sys.stderr)
     version = None
     generic_mode = True
@@ -1209,7 +1187,7 @@ def main():
         if mm and int(mm.group(1)) >= nchunks:
             os.remove(os.path.join(args.outdir, fn))
     if not args.limit:
-        expected_hooks = m.bcond_hooks | m.post_inst_hooks | m.call_gate_hooks
+        expected_hooks = m.bcond_hooks | m.post_inst_hooks
         missing_hooks = sorted(expected_hooks - m._emitted_hooks)
         if missing_hooks:
             raise RuntimeError(

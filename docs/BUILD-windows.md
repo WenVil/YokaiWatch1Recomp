@@ -1,6 +1,6 @@
 # Building YokaiWatch1Recomp on Windows
 
-`YokaiWatch1Recomp` ([WenVil/YokaiWatch1Recomp](https://github.com/WenVil/YokaiWatch1Recomp)) targets **Windows 10 / 11 (x86-64)** using **MSYS2 UCRT64** (`clang` + `lld` + **OpenGL 4.5** + **SDL3** + pure **LGPLv2.1+ FFmpeg**), including full native 60 FPS support (9 `rt_hook` sites per build for follow-camera interpolation, Watch search lens cursor/camera pacing, and battle Soultimate/purifying minigame timing) for **JP `v1.3.0` (`B6E172353E696E65`)** and **JP `v1.4.0` (`7F35BDFC5DE46CF1`)**, host-controlled V-Sync (`mailbox` locked `60.00 FPS` with Windows high-resolution waitable timers), the pure OpenGL state-machine Yo-kai Watch search lens fix (packed `D24S8` stencil clear + stencil-write alpha-test suppression across all revisions), and strict `GAMELIB_ID` verification in `runtime/gamelib.c`, producing `YokaiWatch1Recomp.exe` and a self-contained zero-copyright distributable archive (e.g., `YokaiWatch1Recomp-v1.0.0-beta4-windows.zip`).
+`YokaiWatch1Recomp` ([WenVil/YokaiWatch1Recomp](https://github.com/WenVil/YokaiWatch1Recomp)) targets **Windows 10 / 11 (x86-64)** using **MSYS2 UCRT64** (`clang` + `lld` + **OpenGL 4.5** + **SDL3** + pure **LGPLv2.1+ FFmpeg**), including full native 60 FPS support (6 `rt_hook` sites per build — `1 BCOND + 5 POST_INST` — for follow-camera interpolation, Watch search lens cursor/camera speed normalization, and the `op_0848` 30 FPS barrier bypass for battle Soultimate/purifying minigames) for **JP `v1.3.0` (`B6E172353E696E65`)** and **JP `v1.4.0` (`7F35BDFC5DE46CF1`)**, host-controlled V-Sync (`mailbox` locked `60.00 FPS` with Windows high-resolution waitable timers), the pure OpenGL state-machine Yo-kai Watch search lens fix (packed `D24S8` stencil clear + stencil-write alpha-test suppression across all revisions), and strict `GAMELIB_ID` verification in `runtime/gamelib.c`, producing `YokaiWatch1Recomp.exe` and a self-contained zero-copyright distributable archive (e.g., `YokaiWatch1Recomp-v1.0.0-beta5-windows.zip`).
 
 ---
 
@@ -79,7 +79,7 @@ Release hygiene checks enforced by `make dist`:
 - Zero compiled Switch guest functions (`llvm-nm build/YokaiWatch1Recomp.exe | grep ' f_70'` must be empty).
 - Zero GPL FFmpeg / encoder DLLs (`libx264`, `libx265`, `libxvidcore`, `postproc`) or `vulkan` / `shaderc` DLLs.
 - Only minimal non-system DLLs are staged (`SDL3.dll`, `avcodec-63.dll`, `avformat-63.dll`, `avutil-61.dll`, `swscale-10.dll`, `libiconv-2.dll`, `libgcc_s_seh-1.dll`, `libwinpthread-1.dll`, `libstdc++-6.dll`).
-- Output folder and release archive: `YokaiWatch1Recomp-v1.0.0-beta4-windows/` and `YokaiWatch1Recomp-v1.0.0-beta4-windows.zip` (`runtime/gamelib.c` enforces strict `GAMELIB_ID` matching with unchanged `runtime/cpu.h` ABI, so prior `beta1`–`beta3` v1.3.0/v1.4.0 builds automatically recompile once on first launch to inject the 8 new `POST_INST` / `CALL_GATE` 60 FPS gameplay-timing hooks).
+- Output folder and release archive: `YokaiWatch1Recomp-v1.0.0-beta5-windows/` and `YokaiWatch1Recomp-v1.0.0-beta5-windows.zip` (`runtime/gamelib.c` enforces strict `GAMELIB_ID` matching with unchanged `runtime/cpu.h` ABI, so prior `beta1`–`beta4` v1.3.0/v1.4.0 builds automatically recompile once on first launch for the updated 6 `rt_hook` sites: `1 BCOND + 5 POST_INST`).
 
 ---
 
