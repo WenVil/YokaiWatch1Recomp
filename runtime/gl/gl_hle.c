@@ -160,6 +160,117 @@ extern void ipc_get_telemetry(uint64_t *svc_misses_out, uint64_t *stub_cmds_out,
 #ifndef GL_ACTIVE_UNIFORMS
 #define GL_ACTIVE_UNIFORMS 0x8B86
 #endif
+#ifndef GL_DEPTH_COMPONENT
+#define GL_DEPTH_COMPONENT 0x1902
+#endif
+#ifndef GL_DEPTH_COMPONENT16
+#define GL_DEPTH_COMPONENT16 0x81A5
+#endif
+#ifndef GL_DEPTH_COMPONENT24
+#define GL_DEPTH_COMPONENT24 0x81A6
+#endif
+#ifndef GL_DEPTH_COMPONENT32
+#define GL_DEPTH_COMPONENT32 0x81A7
+#endif
+#ifndef GL_DEPTH_COMPONENT32F
+#define GL_DEPTH_COMPONENT32F 0x8CAC
+#endif
+#ifndef GL_DEPTH32F_STENCIL8
+#define GL_DEPTH32F_STENCIL8 0x8CAD
+#endif
+#ifndef GL_RED
+#define GL_RED 0x1903
+#endif
+#ifndef GL_RG
+#define GL_RG 0x8227
+#endif
+#ifndef GL_RGB
+#define GL_RGB 0x1907
+#endif
+#ifndef GL_RGBA
+#define GL_RGBA 0x1908
+#endif
+#ifndef GL_RGB8
+#define GL_RGB8 0x8051
+#endif
+#ifndef GL_R16F
+#define GL_R16F 0x822D
+#endif
+#ifndef GL_RG16F
+#define GL_RG16F 0x822F
+#endif
+#ifndef GL_RGB16F
+#define GL_RGB16F 0x881B
+#endif
+#ifndef GL_RGBA16F
+#define GL_RGBA16F 0x881A
+#endif
+#ifndef GL_R32F
+#define GL_R32F 0x822E
+#endif
+#ifndef GL_RG32F
+#define GL_RG32F 0x8230
+#endif
+#ifndef GL_RGB32F
+#define GL_RGB32F 0x8815
+#endif
+#ifndef GL_RGBA32F
+#define GL_RGBA32F 0x8814
+#endif
+#ifndef GL_R11F_G11F_B10F
+#define GL_R11F_G11F_B10F 0x8C3A
+#endif
+#ifndef GL_HALF_FLOAT
+#define GL_HALF_FLOAT 0x140B
+#endif
+#ifndef GL_UNSIGNED_BYTE
+#define GL_UNSIGNED_BYTE 0x1401
+#endif
+#ifndef GL_TEXTURE0
+#define GL_TEXTURE0 0x84C0
+#endif
+#ifndef GL_TEXTURE_MAG_FILTER
+#define GL_TEXTURE_MAG_FILTER 0x2800
+#endif
+#ifndef GL_TEXTURE_MIN_FILTER
+#define GL_TEXTURE_MIN_FILTER 0x2801
+#endif
+#ifndef GL_TEXTURE_BASE_LEVEL
+#define GL_TEXTURE_BASE_LEVEL 0x813C
+#endif
+#ifndef GL_TEXTURE_MAX_LEVEL
+#define GL_TEXTURE_MAX_LEVEL 0x813D
+#endif
+#ifndef GL_TEXTURE_COMPARE_MODE
+#define GL_TEXTURE_COMPARE_MODE 0x884C
+#endif
+#ifndef GL_COMPARE_REF_TO_TEXTURE
+#define GL_COMPARE_REF_TO_TEXTURE 0x884E
+#endif
+#ifndef GL_TEXTURE_SWIZZLE_RGBA
+#define GL_TEXTURE_SWIZZLE_RGBA 0x8E46
+#endif
+#ifndef GL_NONE
+#define GL_NONE 0
+#endif
+#ifndef GL_NEAREST
+#define GL_NEAREST 0x2600
+#endif
+#ifndef GL_ONE
+#define GL_ONE 1
+#endif
+#ifndef GL_DEPTH_BUFFER_BIT
+#define GL_DEPTH_BUFFER_BIT 0x00000100
+#endif
+#ifndef GL_TEXTURE_FETCH_BARRIER_BIT
+#define GL_TEXTURE_FETCH_BARRIER_BIT 0x00000008
+#endif
+#ifndef GL_TEXTURE_UPDATE_BARRIER_BIT
+#define GL_TEXTURE_UPDATE_BARRIER_BIT 0x00000100
+#endif
+#ifndef GL_FRAMEBUFFER_BARRIER_BIT
+#define GL_FRAMEBUFFER_BARRIER_BIT 0x00000400
+#endif
 
 // ---- Explicit APIENTRY typedefs for all closed GL functions + helpers
 typedef void(APIENTRY *PFN_glActiveTexture)(GLenum);
@@ -286,6 +397,11 @@ typedef void(APIENTRY *PFN_glBlitFramebuffer)(GLint, GLint, GLint, GLint, GLint,
 typedef GLboolean(APIENTRY *PFN_glIsEnabled)(GLenum);
 typedef void(APIENTRY *PFN_glGetUniformiv)(GLuint, GLint, GLint *);
 typedef void(APIENTRY *PFN_glGetUniformfv)(GLuint, GLint, GLfloat *);
+typedef void(APIENTRY *PFN_glTexParameteriv)(GLenum, GLenum, const GLint *);
+typedef void(APIENTRY *PFN_glGetTexParameteriv)(GLenum, GLenum, GLint *);
+typedef void(APIENTRY *PFN_glClearTexImage)(GLuint, GLint, GLenum, GLenum, const void *);
+typedef void(APIENTRY *PFN_glMemoryBarrier)(GLbitfield);
+typedef void(APIENTRY *PFN_glGetTextureSubImage)(GLuint, GLint, GLint, GLint, GLint, GLsizei, GLsizei, GLsizei, GLenum, GLenum, GLsizei, void *);
 
 #define GL_ALL_PROCS(X) \
     X(glActiveTexture) \
@@ -409,7 +525,12 @@ typedef void(APIENTRY *PFN_glGetUniformfv)(GLuint, GLint, GLfloat *);
     X(glBlitFramebuffer) \
     X(glIsEnabled) \
     X(glGetUniformiv) \
-    X(glGetUniformfv)
+    X(glGetUniformfv) \
+    X(glTexParameteriv) \
+    X(glGetTexParameteriv) \
+    X(glClearTexImage) \
+    X(glMemoryBarrier) \
+    X(glGetTextureSubImage)
 
 static struct {
 #define X(name) PFN_##name p_##name;
@@ -445,17 +566,25 @@ static struct {
 } g_comp_fmts[64];
 static int g_ncomp_fmts;
 
-// Texture / Renderbuffer dimensions for offscreen FBO attachment telemetry & supersampling
+// Texture / Renderbuffer dimensions for offscreen FBO attachment telemetry, spec hardening & supersampling
 #define OBJ_DIM_CAP 4096
+#define MAX_TEX_UNITS 32
 typedef struct {
     GLuint id;
     GLenum fmt;
     GLsizei w, h;
     bool scaled;
+    bool is_depth;
+    bool compare_enabled;
+    bool attached_as_depth;
+    bool depth_dirty;
+    bool zero_inited;
     bool used;
 } ObjDimSlot;
 static ObjDimSlot g_tex_dims[OBJ_DIM_CAP];
 static ObjDimSlot g_rbo_dims[OBJ_DIM_CAP];
+static uint32_t g_active_tex_unit = 0;
+static GLuint g_bound_tex2d[MAX_TEX_UNITS];
 static GLuint g_cur_tex2d, g_cur_rbo;
 
 typedef struct {
@@ -464,22 +593,33 @@ typedef struct {
     bool depth_d24s8;
     bool stencil_d24s8;
     bool depth_stencil_d24s8;
+    bool has_stencil_att;
+    bool has_depth_stencil_att;
+    GLuint depth_tex;
+    GLuint color_tex[8];
+    bool depth_written;
+    bool has_drawn;
+    bool mrt_init_cleared;
     bool used;
 } FboScaleSlot;
 static FboScaleSlot g_fbo_scales[OBJ_DIM_CAP];
 
-// Generic GL state tracking for D24S8 missed-stencil-clear detection & offscreen stencil-write alpha-test suppression
+// Generic GL state tracking for D24S8 missed-stencil-clear, no-stencil FBO guard & offscreen stencil-write alpha-test suppression
 static GLuint g_stencil_wmask_front = 0xFFFFFFFFu;
 static GLuint g_stencil_wmask_back = 0xFFFFFFFFu;
 static bool g_pending_d24s8_stencil_clear = false;
 static GLsizei g_cur_vp_w = 0, g_cur_vp_h = 0;
 static bool g_cur_stencil_test = false;
 static GLenum g_cur_stencil_func = GL_ALWAYS;
+static GLenum g_cur_stencil_func_back = GL_ALWAYS;
 static GLenum g_cur_stencil_dppass = GL_KEEP;
 static GLuint g_cur_prog = 0;
 static GLuint g_atest_cached_prog = 0;
 static GLint g_atest_en_loc = -1, g_atest_ref_loc = -1;
 static bool g_atest_cache_valid = false;
+static uint64_t g_cur_frame_num = 0;
+static int g_dof_diag_env = -1;
+static uint32_t g_dof_diag_pass1_hits = 0;
 
 typedef struct {
     GLsizei w, h;
@@ -545,21 +685,114 @@ static int resolve_configured_res_scale_pct(void) {
     }
 }
 
-static void obj_dim_set_locked(ObjDimSlot *tab, GLuint id, GLenum fmt, GLsizei w, GLsizei h, bool scaled) {
-    if (!id || w <= 0 || h <= 0) return;
+static inline GLuint cur_tex2d_locked(void) {
+    return (g_active_tex_unit < MAX_TEX_UNITS) ? g_bound_tex2d[g_active_tex_unit] : g_cur_tex2d;
+}
+
+static bool is_depth_internal_format(GLenum fmt) {
+    switch (fmt) {
+    case GL_DEPTH_COMPONENT:
+    case GL_DEPTH_COMPONENT16:
+    case GL_DEPTH_COMPONENT24:
+    case GL_DEPTH_COMPONENT32:
+    case GL_DEPTH_COMPONENT32F:
+    case GL_DEPTH_STENCIL:
+    case GL_DEPTH24_STENCIL8:
+    case GL_DEPTH32F_STENCIL8:
+        return true;
+    default:
+        return false;
+    }
+}
+
+static bool offscreen_color_clear_format(GLenum int_fmt, GLenum *clear_fmt_out, GLenum *clear_type_out, size_t *bpp_out) {
+    switch (int_fmt) {
+    case GL_R16F:
+    case GL_R32F:
+        *clear_fmt_out = GL_RED;
+        *clear_type_out = GL_FLOAT;
+        *bpp_out = 4;
+        return true;
+    case GL_RG16F:
+    case GL_RG32F:
+        *clear_fmt_out = GL_RG;
+        *clear_type_out = GL_FLOAT;
+        *bpp_out = 8;
+        return true;
+    case GL_RGB16F:
+    case GL_RGB32F:
+    case GL_R11F_G11F_B10F:
+        *clear_fmt_out = GL_RGB;
+        *clear_type_out = GL_FLOAT;
+        *bpp_out = 12;
+        return true;
+    case GL_RGBA16F:
+    case GL_RGBA32F:
+        *clear_fmt_out = GL_RGBA;
+        *clear_type_out = GL_FLOAT;
+        *bpp_out = 16;
+        return true;
+    case GL_RGBA:
+    case GL_RGBA8:
+    case GL_SRGB8_ALPHA8:
+    case GL_RGB:
+    case GL_RGB8:
+        // Use 4-byte RGBA transfer so width*bpp always satisfies default 4-byte unpack alignment.
+        *clear_fmt_out = GL_RGBA;
+        *clear_type_out = GL_UNSIGNED_BYTE;
+        *bpp_out = 4;
+        return true;
+    default:
+        return false;
+    }
+}
+
+static void apply_depth_tex_safe_params(GLenum target) {
+    if (!g_gl.p_glTexParameteri) return;
+    g_gl.p_glTexParameteri(target, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    g_gl.p_glTexParameteri(target, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    g_gl.p_glTexParameteri(target, GL_TEXTURE_BASE_LEVEL, 0);
+    g_gl.p_glTexParameteri(target, GL_TEXTURE_MAX_LEVEL, 0);
+    g_gl.p_glTexParameteri(target, GL_TEXTURE_COMPARE_MODE, GL_NONE);
+    if (g_gl.p_glTexParameteriv) {
+        static const GLint swz[4] = {GL_RED, GL_RED, GL_RED, GL_ONE};
+        g_gl.p_glTexParameteriv(target, GL_TEXTURE_SWIZZLE_RGBA, swz);
+    }
+}
+
+static ObjDimSlot *obj_dim_find_locked(ObjDimSlot *tab, GLuint id) {
+    if (!id) return NULL;
+    uint32_t idx = (uint32_t)(id * 2654435761u) & (OBJ_DIM_CAP - 1);
+    for (uint32_t i = 0; i < OBJ_DIM_CAP; i++) {
+        ObjDimSlot *s = &tab[(idx + i) & (OBJ_DIM_CAP - 1)];
+        if (!s->used) return NULL;
+        if (s->id == id) return s;
+    }
+    return NULL;
+}
+
+static ObjDimSlot *obj_dim_set_locked(ObjDimSlot *tab, GLuint id, GLenum fmt, GLsizei w, GLsizei h, bool scaled) {
+    if (!id || w <= 0 || h <= 0) return NULL;
     uint32_t idx = (uint32_t)(id * 2654435761u) & (OBJ_DIM_CAP - 1);
     for (uint32_t i = 0; i < OBJ_DIM_CAP; i++) {
         ObjDimSlot *s = &tab[(idx + i) & (OBJ_DIM_CAP - 1)];
         if (!s->used || s->id == id) {
+            bool was_attached_depth = (s->used && s->id == id) ? s->attached_as_depth : false;
             s->id = id;
             s->fmt = fmt;
             s->w = w;
             s->h = h;
             s->scaled = scaled;
+            s->is_depth = is_depth_internal_format(fmt);
+            s->compare_enabled = false;
+            s->attached_as_depth = was_attached_depth;
+            s->depth_dirty = false;
+            s->zero_inited = false;
             s->used = true;
-            return;
+            return s;
         }
     }
+    return NULL;
 }
 
 static bool obj_dim_get_locked(const ObjDimSlot *tab, GLuint id, GLenum *fmt_out, GLsizei *w_out, GLsizei *h_out,
@@ -580,46 +813,19 @@ static bool obj_dim_get_locked(const ObjDimSlot *tab, GLuint id, GLenum *fmt_out
     return false;
 }
 
-static void fbo_scale_set_locked(GLuint fbo, bool scaled) {
-    if (!fbo) return;
+static FboScaleSlot *fbo_slot_find_locked(GLuint fbo) {
+    if (!fbo) return NULL;
     uint32_t idx = (uint32_t)(fbo * 2654435761u) & (OBJ_DIM_CAP - 1);
     for (uint32_t i = 0; i < OBJ_DIM_CAP; i++) {
         FboScaleSlot *s = &g_fbo_scales[(idx + i) & (OBJ_DIM_CAP - 1)];
-        if (!s->used || s->fbo == fbo) {
-            if (!s->used) {
-                s->fbo = fbo;
-                s->scaled = scaled;
-                s->used = true;
-            } else if (scaled) {
-                s->scaled = true;
-            }
-            return;
-        }
+        if (!s->used) return NULL;
+        if (s->fbo == fbo) return s;
     }
+    return NULL;
 }
 
-static void fbo_scale_clear_locked(GLuint fbo) {
-    if (!fbo) return;
-    uint32_t idx = (uint32_t)(fbo * 2654435761u) & (OBJ_DIM_CAP - 1);
-    for (uint32_t i = 0; i < OBJ_DIM_CAP; i++) {
-        FboScaleSlot *s = &g_fbo_scales[(idx + i) & (OBJ_DIM_CAP - 1)];
-        if (!s->used) return;
-        if (s->fbo == fbo) {
-            s->scaled = false;
-            s->depth_d24s8 = false;
-            s->stencil_d24s8 = false;
-            s->depth_stencil_d24s8 = false;
-            return;
-        }
-    }
-}
-
-static void fbo_d24s8_set_locked(GLuint fbo, GLenum attachment, bool is_d24s8) {
-    if (!fbo) return;
-    if (attachment != GL_DEPTH_ATTACHMENT && attachment != GL_STENCIL_ATTACHMENT &&
-        attachment != GL_DEPTH_STENCIL_ATTACHMENT) {
-        return;
-    }
+static FboScaleSlot *fbo_slot_get_or_create_locked(GLuint fbo) {
+    if (!fbo) return NULL;
     uint32_t idx = (uint32_t)(fbo * 2654435761u) & (OBJ_DIM_CAP - 1);
     for (uint32_t i = 0; i < OBJ_DIM_CAP; i++) {
         FboScaleSlot *s = &g_fbo_scales[(idx + i) & (OBJ_DIM_CAP - 1)];
@@ -629,29 +835,55 @@ static void fbo_d24s8_set_locked(GLuint fbo, GLenum attachment, bool is_d24s8) {
                 s->fbo = fbo;
                 s->used = true;
             }
-            if (attachment == GL_DEPTH_ATTACHMENT) s->depth_d24s8 = is_d24s8;
-            else if (attachment == GL_STENCIL_ATTACHMENT) s->stencil_d24s8 = is_d24s8;
-            else {
-                s->depth_stencil_d24s8 = is_d24s8;
-                if (!is_d24s8) {
-                    s->depth_d24s8 = false;
-                    s->stencil_d24s8 = false;
-                }
-            }
-            return;
+            return s;
+        }
+    }
+    return NULL;
+}
+
+static void fbo_scale_set_locked(GLuint fbo, bool scaled) {
+    FboScaleSlot *s = fbo_slot_get_or_create_locked(fbo);
+    if (s && scaled) s->scaled = true;
+}
+
+static void fbo_scale_clear_locked(GLuint fbo) {
+    FboScaleSlot *s = fbo_slot_find_locked(fbo);
+    if (s) {
+        // Keep s->used and s->fbo intact to preserve open-addressing probe chains.
+        memset(s, 0, sizeof *s);
+        s->fbo = fbo;
+        s->used = true;
+    }
+}
+
+static void fbo_d24s8_set_locked(GLuint fbo, GLenum attachment, bool is_d24s8) {
+    if (!fbo) return;
+    if (attachment != GL_DEPTH_ATTACHMENT && attachment != GL_STENCIL_ATTACHMENT &&
+        attachment != GL_DEPTH_STENCIL_ATTACHMENT) {
+        return;
+    }
+    FboScaleSlot *s = fbo_slot_get_or_create_locked(fbo);
+    if (!s) return;
+    if (attachment == GL_DEPTH_ATTACHMENT) s->depth_d24s8 = is_d24s8;
+    else if (attachment == GL_STENCIL_ATTACHMENT) s->stencil_d24s8 = is_d24s8;
+    else {
+        s->depth_stencil_d24s8 = is_d24s8;
+        if (!is_d24s8) {
+            s->depth_d24s8 = false;
+            s->stencil_d24s8 = false;
         }
     }
 }
 
 static bool fbo_has_d24s8_locked(GLuint fbo) {
-    if (!fbo) return false;
-    uint32_t idx = (uint32_t)(fbo * 2654435761u) & (OBJ_DIM_CAP - 1);
-    for (uint32_t i = 0; i < OBJ_DIM_CAP; i++) {
-        const FboScaleSlot *s = &g_fbo_scales[(idx + i) & (OBJ_DIM_CAP - 1)];
-        if (!s->used) return false;
-        if (s->fbo == fbo) return s->depth_d24s8 || s->stencil_d24s8 || s->depth_stencil_d24s8;
-    }
-    return false;
+    const FboScaleSlot *s = fbo_slot_find_locked(fbo);
+    return s && (s->depth_d24s8 || s->stencil_d24s8 || s->depth_stencil_d24s8);
+}
+
+static bool fbo_has_stencil_locked(GLuint fbo) {
+    if (fbo == 0) return true;
+    const FboScaleSlot *s = fbo_slot_find_locked(fbo);
+    return s && (s->has_stencil_att || s->has_depth_stencil_att);
 }
 
 static void invalidate_atest_cache(GLuint prog) {
@@ -689,6 +921,116 @@ static bool lens_mask_atest_suppress_begin(GLint *en_loc_out) {
         return true;
     }
     return false;
+}
+
+static void fbo_mark_depth_written_locked(GLuint fbo) {
+    FboScaleSlot *s = fbo_slot_find_locked(fbo);
+    if (s && s->depth_tex != 0) s->depth_written = true;
+}
+
+static bool nostencil_guard_begin(void) {
+    bool disable_stencil = false;
+    if (g_guest_draw_fbo != 0) {
+        bool want_stencil_check = (g_cur_stencil_test &&
+                                   g_cur_stencil_func == GL_ALWAYS &&
+                                   g_cur_stencil_func_back == GL_ALWAYS &&
+                                   g_gl.p_glDisable && g_gl.p_glEnable);
+        pthread_mutex_lock(&g_gl_lock);
+        FboScaleSlot *fs = fbo_slot_find_locked(g_guest_draw_fbo);
+        if (fs) {
+            fs->has_drawn = true;
+            if (fs->depth_tex != 0) fs->depth_written = true;
+        }
+        if (want_stencil_check && !fbo_has_stencil_locked(g_guest_draw_fbo)) {
+            disable_stencil = true;
+        }
+        pthread_mutex_unlock(&g_gl_lock);
+    }
+    if (disable_stencil) g_gl.p_glDisable(GL_STENCIL_TEST);
+    return disable_stencil;
+}
+
+static bool dof_diag_enabled(void) {
+    if (g_dof_diag_env < 0) {
+        const char *v = getenv("YW1_DOF_DIAG");
+        g_dof_diag_env = (v && strcmp(v, "1") == 0) ? 1 : 0;
+    }
+    return g_dof_diag_env == 1;
+}
+
+static void dof_diag_sample_and_log(GLuint depth_tex, GLuint c2_tex, bool stencil_guarded) {
+    if (g_gl.p_glMemoryBarrier) {
+        g_gl.p_glMemoryBarrier(GL_TEXTURE_FETCH_BARRIER_BIT | GL_TEXTURE_UPDATE_BARRIER_BIT | GL_FRAMEBUFFER_BARRIER_BIT);
+    }
+    GLsizei dw = 0, dh = 0, cw = 0, ch = 0, vp_w = 0, vp_h = 0;
+    GLenum dfmt = 0, cfmt = 0;
+    GLuint prev_tex = 0, draw_fbo = g_guest_draw_fbo;
+    uint32_t hit = 0;
+    uint64_t frame = 0;
+    pthread_mutex_lock(&g_gl_lock);
+    ObjDimSlot *ds = obj_dim_find_locked(g_tex_dims, depth_tex);
+    if (ds) { dw = ds->w; dh = ds->h; dfmt = ds->fmt; }
+    ObjDimSlot *cs = c2_tex ? obj_dim_find_locked(g_tex_dims, c2_tex) : NULL;
+    if (cs) { cw = cs->w; ch = cs->h; cfmt = cs->fmt; }
+    prev_tex = cur_tex2d_locked();
+    vp_w = g_cur_vp_w;
+    vp_h = g_cur_vp_h;
+    hit = g_dof_diag_pass1_hits;
+    frame = g_cur_frame_num;
+    pthread_mutex_unlock(&g_gl_lock);
+
+    GLint d_min = 0, d_mag = 0, d_base = -1, d_max = -1, d_cmp = -1;
+    GLint d_swz[4] = {0, 0, 0, 0};
+    GLint c_min = 0, c_mag = 0;
+    if (g_gl.p_glGetTexParameteriv && g_gl.p_glBindTexture) {
+        g_gl.p_glBindTexture(GL_TEXTURE_2D, depth_tex);
+        g_gl.p_glGetTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, &d_min);
+        g_gl.p_glGetTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, &d_mag);
+        g_gl.p_glGetTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, &d_base);
+        g_gl.p_glGetTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, &d_max);
+        g_gl.p_glGetTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, &d_cmp);
+        g_gl.p_glGetTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_RGBA, d_swz);
+        if (c2_tex != 0) {
+            g_gl.p_glBindTexture(GL_TEXTURE_2D, c2_tex);
+            g_gl.p_glGetTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, &c_min);
+            g_gl.p_glGetTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, &c_mag);
+        }
+        g_gl.p_glBindTexture(GL_TEXTURE_2D, prev_tex);
+    }
+
+    GLint cx = (vp_w > 0 ? vp_w : dw) / 2;
+    GLint cy = (vp_h > 0 ? vp_h : dh) / 2;
+    if (cx < 0) cx = 0;
+    if (cy < 0) cy = 0;
+    if (dw > 0 && cx >= dw) cx = dw - 1;
+    if (dh > 0 && cy >= dh) cy = dh - 1;
+
+    float dz = -1.0f;
+    float crg[4] = {-1.0f, -1.0f, 0.0f, 0.0f};
+    if (g_gl.p_glGetTextureSubImage && dw > 0 && dh > 0) {
+        g_gl.p_glGetTextureSubImage(depth_tex, 0, cx, cy, 0, 1, 1, 1,
+                                    GL_DEPTH_COMPONENT, GL_FLOAT, (GLsizei)sizeof dz, &dz);
+        if (c2_tex != 0 && cw > 0 && ch > 0) {
+            GLint ccx = (cx < cw) ? cx : (cw - 1);
+            GLint ccy = (cy < ch) ? cy : (ch - 1);
+            if (cfmt == GL_RG16F || cfmt == GL_RG32F || cfmt == GL_RG) {
+                g_gl.p_glGetTextureSubImage(c2_tex, 0, ccx, ccy, 0, 1, 1, 1,
+                                            GL_RG, GL_FLOAT, (GLsizei)(2 * sizeof(float)), crg);
+            } else if (cfmt != 0) {
+                g_gl.p_glGetTextureSubImage(c2_tex, 0, ccx, ccy, 0, 1, 1, 1,
+                                            GL_RGBA, GL_FLOAT, (GLsizei)sizeof crg, crg);
+            }
+        }
+    }
+
+    LOG("[dof-diag] frame=%llu hit=%u fbo=%u depth_tex=%u(fmt=0x%04x %dx%d min=0x%04x mag=0x%04x base=%d max=%d cmp=0x%04x swz=0x%x/0x%x/0x%x/0x%x center(%d,%d)=%.6f) c2_tex=%u(fmt=0x%04x min=0x%04x mag=0x%04x center_rg=%.6f,%.6f) nostencil_guard=%d\n",
+        (unsigned long long)frame, hit, draw_fbo,
+        depth_tex, (unsigned)dfmt, (int)dw, (int)dh,
+        (unsigned)d_min, (unsigned)d_mag, d_base, d_max, (unsigned)d_cmp,
+        (unsigned)d_swz[0], (unsigned)d_swz[1], (unsigned)d_swz[2], (unsigned)d_swz[3],
+        (int)cx, (int)cy, (double)dz,
+        c2_tex, (unsigned)cfmt, (unsigned)c_min, (unsigned)c_mag,
+        (double)crg[0], (double)crg[1], stencil_guarded ? 1 : 0);
 }
 
 static bool fbo_is_scaled_locked(GLuint fbo) {
@@ -811,6 +1153,8 @@ RT_ON_RESET(gl_hle_reset) {
     memset(g_tex_dims, 0, sizeof g_tex_dims);
     memset(g_rbo_dims, 0, sizeof g_rbo_dims);
     memset(g_fbo_scales, 0, sizeof g_fbo_scales);
+    g_active_tex_unit = 0;
+    memset(g_bound_tex2d, 0, sizeof g_bound_tex2d);
     g_cur_tex2d = g_cur_rbo = 0;
     memset(g_fbo_stats, 0, sizeof g_fbo_stats);
     g_nfbo_stats = 0;
@@ -829,8 +1173,12 @@ RT_ON_RESET(gl_hle_reset) {
     g_cur_vp_w = g_cur_vp_h = 0;
     g_cur_stencil_test = false;
     g_cur_stencil_func = GL_ALWAYS;
+    g_cur_stencil_func_back = GL_ALWAYS;
     g_cur_stencil_dppass = GL_KEEP;
     g_cur_prog = 0;
+    g_cur_frame_num = 0;
+    g_dof_diag_env = -1;
+    g_dof_diag_pass1_hits = 0;
     invalidate_atest_cache(0);
     g_sh_audit_total = g_sh_audit_fragcoord = g_sh_audit_texsize = g_sh_audit_texelfetch = g_sh_audit_dfdx = g_sh_audit_gauss_uni = 0;
     memset(g_gl_err_stats, 0, sizeof g_gl_err_stats);
@@ -1028,6 +1376,7 @@ void gl_hle_record_gl_error(unsigned err_code, uint64_t frame_num) {
 }
 
 void gl_hle_check_post_swap_errors(uint64_t frame_num) {
+    g_cur_frame_num = frame_num;
     if (!g_gl.p_glGetError) return;
     for (int i = 0; i < 8; i++) {
         GLenum err = g_gl.p_glGetError();
@@ -1162,6 +1511,12 @@ void gl_hle_trace_swap_end(uint64_t frame_num) {
 // ---- Individual HLE wrappers for all 90 closed gl* functions + helpers
 static void hle_glActiveTexture(Cpu *c) {
     GLenum u = U32(0);
+    if (u >= GL_TEXTURE0 && u < GL_TEXTURE0 + MAX_TEX_UNITS) {
+        pthread_mutex_lock(&g_gl_lock);
+        g_active_tex_unit = (uint32_t)(u - GL_TEXTURE0);
+        g_cur_tex2d = g_bound_tex2d[g_active_tex_unit];
+        pthread_mutex_unlock(&g_gl_lock);
+    }
     g_gl.p_glActiveTexture(u);
     gl_trace_log_active_texture(u);
 }
@@ -1174,6 +1529,25 @@ static void hle_glBindBuffer(Cpu *c) { g_gl.p_glBindBuffer(U32(0), U32(1)); }
 static void hle_glBindFramebuffer(Cpu *c) {
     GLenum target = U32(0);
     GLuint fb = U32(1);
+    bool need_barrier = false;
+    if ((target == GL_FRAMEBUFFER || target == GL_DRAW_FRAMEBUFFER) &&
+        g_guest_draw_fbo != 0 && g_guest_draw_fbo != fb) {
+        pthread_mutex_lock(&g_gl_lock);
+        FboScaleSlot *prev_fs = fbo_slot_find_locked(g_guest_draw_fbo);
+        if (prev_fs && prev_fs->depth_tex != 0 && prev_fs->depth_written) {
+            ObjDimSlot *ts = obj_dim_find_locked(g_tex_dims, prev_fs->depth_tex);
+            if (ts) {
+                ts->attached_as_depth = true;
+                ts->depth_dirty = true;
+            }
+            prev_fs->depth_written = false;
+            need_barrier = true;
+        }
+        pthread_mutex_unlock(&g_gl_lock);
+    }
+    if (need_barrier && g_gl.p_glMemoryBarrier) {
+        g_gl.p_glMemoryBarrier(GL_TEXTURE_FETCH_BARRIER_BIT | GL_FRAMEBUFFER_BARRIER_BIT);
+    }
     if (target == GL_FRAMEBUFFER || target == GL_DRAW_FRAMEBUFFER) {
         g_guest_draw_fbo = fb;
         g_pending_d24s8_stencil_clear = false;
@@ -1202,10 +1576,22 @@ static void hle_glBindRenderbuffer(Cpu *c) {
 static void hle_glBindTexture(Cpu *c) {
     GLenum target = U32(0);
     GLuint tex = U32(1);
+    bool need_barrier = false;
     if (target == GL_TEXTURE_2D) {
         pthread_mutex_lock(&g_gl_lock);
+        if (g_active_tex_unit < MAX_TEX_UNITS) g_bound_tex2d[g_active_tex_unit] = tex;
         g_cur_tex2d = tex;
+        if (tex != 0) {
+            ObjDimSlot *ts = obj_dim_find_locked(g_tex_dims, tex);
+            if (ts && ts->attached_as_depth && ts->depth_dirty) {
+                ts->depth_dirty = false;
+                need_barrier = true;
+            }
+        }
         pthread_mutex_unlock(&g_gl_lock);
+    }
+    if (need_barrier && g_gl.p_glMemoryBarrier) {
+        g_gl.p_glMemoryBarrier(GL_TEXTURE_FETCH_BARRIER_BIT | GL_FRAMEBUFFER_BARRIER_BIT);
     }
     g_gl.p_glBindTexture(target, tex);
     gl_trace_log_bind_texture(target, tex, trace_poll_err());
@@ -1239,17 +1625,25 @@ static void hle_glCheckFramebufferStatus(Cpu *c) {
 }
 static void hle_glClearBufferfi(Cpu *c) {
     GLenum b = U32(0); GLint db = I32(1); GLfloat d = F32(0); GLint s = I32(2);
-    if (b == GL_DEPTH_STENCIL) g_pending_d24s8_stencil_clear = false;
+    if (b == GL_DEPTH_STENCIL) {
+        g_pending_d24s8_stencil_clear = false;
+        if (g_guest_draw_fbo != 0) {
+            pthread_mutex_lock(&g_gl_lock);
+            fbo_mark_depth_written_locked(g_guest_draw_fbo);
+            pthread_mutex_unlock(&g_gl_lock);
+        }
+    }
     g_gl.p_glClearBufferfi(b, db, d, s);
     gl_trace_log_clear_buffer_fi(b, db, d, s, trace_poll_err());
 }
 static void hle_glClearBufferfv(Cpu *c) {
     GLenum b = U32(0); GLint db = I32(1);
     const GLfloat *v = (const GLfloat *)CPTR(2);
-    if (b == GL_DEPTH && g_guest_draw_fbo != 0 &&
-        (g_stencil_wmask_front != 0u || g_stencil_wmask_back != 0u)) {
+    if (b == GL_DEPTH && g_guest_draw_fbo != 0) {
+        bool check_d24s8 = (g_stencil_wmask_front != 0u || g_stencil_wmask_back != 0u);
         pthread_mutex_lock(&g_gl_lock);
-        bool has_d24s8 = fbo_has_d24s8_locked(g_guest_draw_fbo);
+        fbo_mark_depth_written_locked(g_guest_draw_fbo);
+        bool has_d24s8 = check_d24s8 && fbo_has_d24s8_locked(g_guest_draw_fbo);
         pthread_mutex_unlock(&g_gl_lock);
         if (has_d24s8) g_pending_d24s8_stencil_clear = true;
     }
@@ -1578,7 +1972,35 @@ static void hle_glDeleteShader(Cpu *c) {
     gl_trace_on_delete_shader(s);
     g_gl.p_glDeleteShader(s);
 }
-static void hle_glDeleteTextures(Cpu *c) { g_gl.p_glDeleteTextures(I32(0), (const GLuint *)CPTR(1)); }
+static void hle_glDeleteTextures(Cpu *c) {
+    GLsizei n = I32(0);
+    const GLuint *texs = (const GLuint *)CPTR(1);
+    if (texs && n > 0) {
+        pthread_mutex_lock(&g_gl_lock);
+        for (GLsizei i = 0; i < n; i++) {
+            GLuint id = texs[i];
+            if (!id) continue;
+            for (int u = 0; u < MAX_TEX_UNITS; u++) {
+                if (g_bound_tex2d[u] == id) g_bound_tex2d[u] = 0;
+            }
+            if (g_cur_tex2d == id) g_cur_tex2d = 0;
+            ObjDimSlot *s = obj_dim_find_locked(g_tex_dims, id);
+            if (s) {
+                s->fmt = 0;
+                s->w = 0;
+                s->h = 0;
+                s->scaled = false;
+                s->is_depth = false;
+                s->compare_enabled = false;
+                s->attached_as_depth = false;
+                s->depth_dirty = false;
+                s->zero_inited = false;
+            }
+        }
+        pthread_mutex_unlock(&g_gl_lock);
+    }
+    g_gl.p_glDeleteTextures(n, texs);
+}
 static void hle_glDepthFunc(Cpu *c) {
     GLenum f = U32(0);
     g_gl.p_glDepthFunc(f);
@@ -1600,7 +2022,9 @@ static void hle_glDrawArrays(Cpu *c) {
     GLenum m = U32(0); GLint first = I32(1); GLsizei cnt = I32(2);
     g_pending_d24s8_stencil_clear = false;
     __atomic_fetch_add(&g_total_draws, 1, __ATOMIC_RELAXED);
+    bool stencil_guarded = nostencil_guard_begin();
     g_gl.p_glDrawArrays(m, first, cnt);
+    if (stencil_guarded) g_gl.p_glEnable(GL_STENCIL_TEST);
     gl_trace_log_draw_arrays(m, first, cnt, g_guest_draw_fbo, trace_poll_err());
 }
 static void hle_glDrawBuffer(Cpu *c) {
@@ -1620,6 +2044,42 @@ static void hle_glDrawBuffers(Cpu *c) {
         return;
     }
     g_gl.p_glDrawBuffers(n, bufs);
+    if (bufs && g_guest_draw_fbo != 0 && n > 1 && n <= 8 && g_gl.p_glClearBufferfv) {
+        bool clear_slot[8] = {false};
+        bool any_need = false;
+        pthread_mutex_lock(&g_gl_lock);
+        FboScaleSlot *fs = fbo_slot_find_locked(g_guest_draw_fbo);
+        if (fs && !fs->mrt_init_cleared && !fs->has_drawn) {
+            fs->mrt_init_cleared = true;
+            for (GLsizei i = 0; i < n; i++) {
+                if (bufs[i] >= GL_COLOR_ATTACHMENT0 && bufs[i] < GL_COLOR_ATTACHMENT0 + 8) {
+                    GLuint tid = fs->color_tex[bufs[i] - GL_COLOR_ATTACHMENT0];
+                    if (tid != 0) {
+                        ObjDimSlot *ts = obj_dim_find_locked(g_tex_dims, tid);
+                        if (!ts || !ts->zero_inited) {
+                            clear_slot[i] = true;
+                            if (ts) ts->zero_inited = true;
+                            any_need = true;
+                        }
+                    }
+                }
+            }
+        }
+        pthread_mutex_unlock(&g_gl_lock);
+        if (any_need) {
+            GLboolean prev_cmask[4] = {GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE};
+            GLboolean prev_scissor = g_gl.p_glIsEnabled ? g_gl.p_glIsEnabled(GL_SCISSOR_TEST) : GL_FALSE;
+            if (g_gl.p_glGetBooleanv) g_gl.p_glGetBooleanv(GL_COLOR_WRITEMASK, prev_cmask);
+            if (prev_scissor && g_gl.p_glDisable) g_gl.p_glDisable(GL_SCISSOR_TEST);
+            if (g_gl.p_glColorMask) g_gl.p_glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+            static const GLfloat zeros[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+            for (GLsizei i = 0; i < n; i++) {
+                if (clear_slot[i]) g_gl.p_glClearBufferfv(0x1800 /* GL_COLOR */, i, zeros);
+            }
+            if (g_gl.p_glColorMask) g_gl.p_glColorMask(prev_cmask[0], prev_cmask[1], prev_cmask[2], prev_cmask[3]);
+            if (prev_scissor && g_gl.p_glEnable) g_gl.p_glEnable(GL_SCISSOR_TEST);
+        }
+    }
 }
 
 static void hle_glDrawElements(Cpu *c) {
@@ -1628,9 +2088,28 @@ static void hle_glDrawElements(Cpu *c) {
     __atomic_fetch_add(&g_total_draws, 1, __ATOMIC_RELAXED);
     GLint atest_loc = -1;
     bool suppressed = lens_mask_atest_suppress_begin(&atest_loc);
+    bool stencil_guarded = nostencil_guard_begin();
+    bool check_dof_diag = false;
+    GLuint diag_depth_tex = 0, diag_c2_tex = 0;
+    if (dof_diag_enabled() && g_guest_draw_fbo != 0) {
+        pthread_mutex_lock(&g_gl_lock);
+        diag_depth_tex = g_bound_tex2d[2];
+        if (diag_depth_tex != 0) {
+            ObjDimSlot *ds = obj_dim_find_locked(g_tex_dims, diag_depth_tex);
+            if (ds && ds->is_depth) {
+                FboScaleSlot *fs = fbo_slot_find_locked(g_guest_draw_fbo);
+                diag_c2_tex = fs ? fs->color_tex[2] : 0;
+                uint32_t hit = ++g_dof_diag_pass1_hits;
+                if (hit == 1 || hit == 120 || hit == 240) check_dof_diag = true;
+            }
+        }
+        pthread_mutex_unlock(&g_gl_lock);
+    }
     g_gl.p_glDrawElements(m, cnt, t, idx);
+    if (stencil_guarded) g_gl.p_glEnable(GL_STENCIL_TEST);
     if (suppressed) g_gl.p_glUniform1i(atest_loc, 1);
     gl_trace_log_draw_elements(m, cnt, t, idx, g_guest_draw_fbo, trace_poll_err());
+    if (check_dof_diag) dof_diag_sample_and_log(diag_depth_tex, diag_c2_tex, stencil_guarded);
 }
 static void hle_glEnable(Cpu *c) {
     GLenum cap = U32(0);
@@ -1644,9 +2123,23 @@ static void hle_glFramebufferRenderbuffer(Cpu *c) {
     GLenum target = U32(0), attachment = U32(1), rbt = U32(2);
     GLuint rb = U32(3);
     record_offscreen_fbo(target, attachment, true, rb);
+    GLuint gfbo = (target == GL_READ_FRAMEBUFFER) ? g_guest_read_fbo : g_guest_draw_fbo;
+    if (gfbo != 0) {
+        pthread_mutex_lock(&g_gl_lock);
+        FboScaleSlot *fs = fbo_slot_get_or_create_locked(gfbo);
+        if (fs) {
+            if (attachment == GL_STENCIL_ATTACHMENT) fs->has_stencil_att = (rb != 0);
+            else if (attachment == GL_DEPTH_STENCIL_ATTACHMENT) {
+                fs->has_depth_stencil_att = (rb != 0);
+                fs->depth_tex = 0;
+            } else if (attachment == GL_DEPTH_ATTACHMENT) {
+                fs->depth_tex = 0;
+            }
+        }
+        pthread_mutex_unlock(&g_gl_lock);
+    }
     g_gl.p_glFramebufferRenderbuffer(target, attachment, rbt, rb);
     if (gl_trace_hotkey_enabled()) {
-        GLuint gfbo = (target == GL_READ_FRAMEBUFFER) ? g_guest_read_fbo : g_guest_draw_fbo;
         gl_trace_on_fbo_attach(gfbo, attachment, true, rb, trace_poll_err());
     }
 }
@@ -1655,9 +2148,29 @@ static void hle_glFramebufferTexture2D(Cpu *c) {
     GLuint tex = U32(3);
     GLint level = I32(4);
     record_offscreen_fbo(target, attachment, false, tex);
+    GLuint gfbo = (target == GL_READ_FRAMEBUFFER) ? g_guest_read_fbo : g_guest_draw_fbo;
+    if (gfbo != 0) {
+        pthread_mutex_lock(&g_gl_lock);
+        FboScaleSlot *fs = fbo_slot_get_or_create_locked(gfbo);
+        if (fs) {
+            if (attachment == GL_STENCIL_ATTACHMENT) fs->has_stencil_att = (tex != 0);
+            else if (attachment == GL_DEPTH_STENCIL_ATTACHMENT) {
+                fs->has_depth_stencil_att = (tex != 0);
+                fs->depth_tex = tex;
+            } else if (attachment == GL_DEPTH_ATTACHMENT) {
+                fs->depth_tex = tex;
+            } else if (attachment >= GL_COLOR_ATTACHMENT0 && attachment < GL_COLOR_ATTACHMENT0 + 8) {
+                fs->color_tex[attachment - GL_COLOR_ATTACHMENT0] = tex;
+            }
+        }
+        if (tex != 0 && (attachment == GL_DEPTH_ATTACHMENT || attachment == GL_DEPTH_STENCIL_ATTACHMENT)) {
+            ObjDimSlot *ts = obj_dim_find_locked(g_tex_dims, tex);
+            if (ts) ts->attached_as_depth = true;
+        }
+        pthread_mutex_unlock(&g_gl_lock);
+    }
     g_gl.p_glFramebufferTexture2D(target, attachment, textarget, tex, level);
     if (gl_trace_hotkey_enabled()) {
-        GLuint gfbo = (target == GL_READ_FRAMEBUFFER) ? g_guest_read_fbo : g_guest_draw_fbo;
         gl_trace_on_fbo_attach(gfbo, attachment, false, tex, trace_poll_err());
     }
 }
@@ -1829,12 +2342,14 @@ static void hle_glScissor(Cpu *c) {
 static void hle_glStencilFunc(Cpu *c) {
     GLenum f = U32(0); GLint r = I32(1); GLuint m = U32(2);
     g_cur_stencil_func = f;
+    g_cur_stencil_func_back = f;
     g_gl.p_glStencilFunc(f, r, m);
     gl_trace_log_stencil_func(f, r, m);
 }
 static void hle_glStencilFuncSeparate(Cpu *c) {
     GLenum face = U32(0), f = U32(1); GLint r = I32(2); GLuint m = U32(3);
     if (face == GL_FRONT || face == GL_FRONT_AND_BACK) g_cur_stencil_func = f;
+    if (face == GL_BACK || face == GL_FRONT_AND_BACK) g_cur_stencil_func_back = f;
     g_gl.p_glStencilFuncSeparate(face, f, r, m);
     gl_trace_log_stencil_func_sep(face, f, r, m);
 }
@@ -1888,6 +2403,10 @@ static void hle_glTexImage2D(Cpu *c) {
     bool scaled = false;
     GLsizei real_w = w, real_h = h;
     GLuint tex_id = 0;
+    bool is_depth = false;
+    bool want_color_clear = false;
+    GLenum cfmt = 0, ctype = 0;
+    size_t cbpp = 0;
     if (target == GL_TEXTURE_2D && level == 0 && w > 0 && h > 0) {
         // Scale 16:9 offscreen render target textures (pixels == NULL); exclude movie uploads (pixels != NULL), UI, and 2048x2048 shadows.
         if (g_res_scale_pct > 100 && pixels == NULL && is_16_9_rt_dims(w, h)) {
@@ -1896,18 +2415,97 @@ static void hle_glTexImage2D(Cpu *c) {
             real_h = (GLsizei)(((int64_t)h * g_res_scale_pct) / 100);
         }
         pthread_mutex_lock(&g_gl_lock);
-        tex_id = g_cur_tex2d;
+        tex_id = cur_tex2d_locked();
         obj_dim_set_locked(g_tex_dims, tex_id, (GLenum)int_fmt, w, h, scaled);
         pthread_mutex_unlock(&g_gl_lock);
+        is_depth = is_depth_internal_format((GLenum)int_fmt);
+        if (!is_depth && pixels == NULL) {
+            want_color_clear = offscreen_color_clear_format((GLenum)int_fmt, &cfmt, &ctype, &cbpp);
+        }
     }
-    g_gl.p_glTexImage2D(target, level, int_fmt, real_w, real_h, border, fmt, type, pixels);
+    void *fallback_zero_buf = NULL;
+    bool fallback_used = false;
+    if (want_color_clear && (!g_gl.p_glClearTexImage || tex_id == 0)) {
+        uint64_t npx = (uint64_t)real_w * (uint64_t)real_h;
+        if (cbpp > 0 && npx <= (64ull * 1024ull * 1024ull) / cbpp) {
+            fallback_zero_buf = calloc((size_t)npx, cbpp);
+            if (fallback_zero_buf) fallback_used = true;
+        }
+    }
+    if (fallback_used) {
+        g_gl.p_glTexImage2D(target, level, int_fmt, real_w, real_h, border, cfmt, ctype, fallback_zero_buf);
+        free(fallback_zero_buf);
+    } else {
+        g_gl.p_glTexImage2D(target, level, int_fmt, real_w, real_h, border, fmt, type, pixels);
+    }
+    if (is_depth) {
+        apply_depth_tex_safe_params(target);
+    } else if (want_color_clear) {
+        bool inited = fallback_used;
+        if (!inited && g_gl.p_glClearTexImage && tex_id != 0) {
+            g_gl.p_glClearTexImage(tex_id, 0, cfmt, ctype, NULL);
+            inited = true;
+        }
+        if (inited && tex_id != 0) {
+            pthread_mutex_lock(&g_gl_lock);
+            ObjDimSlot *ts = obj_dim_find_locked(g_tex_dims, tex_id);
+            if (ts) ts->zero_inited = true;
+            pthread_mutex_unlock(&g_gl_lock);
+        }
+    }
     if (gl_trace_hotkey_enabled() && level == 0 && w > 0 && h > 0) {
         gl_trace_on_tex_image_2d(tex_id, target, int_fmt, w, h, real_w, real_h, scaled, trace_poll_err());
     }
 }
-static void hle_glTexParameterf(Cpu *c) { g_gl.p_glTexParameterf(U32(0), U32(1), F32(0)); }
+static bool sanitize_depth_tex_param(GLenum target, GLenum pname, GLint raw_param,
+                                     GLint *param_out, bool *reapply_safe_out) {
+    *reapply_safe_out = false;
+    if (target != GL_TEXTURE_2D) return false;
+    bool overridden = false;
+    pthread_mutex_lock(&g_gl_lock);
+    ObjDimSlot *s = obj_dim_find_locked(g_tex_dims, cur_tex2d_locked());
+    if (s && s->is_depth) {
+        if (pname == GL_TEXTURE_COMPARE_MODE) {
+            bool cmp_en = (raw_param == GL_COMPARE_REF_TO_TEXTURE);
+            s->compare_enabled = cmp_en;
+            *reapply_safe_out = !cmp_en;
+        } else if (!s->compare_enabled) {
+            if (pname == GL_TEXTURE_MIN_FILTER || pname == GL_TEXTURE_MAG_FILTER) {
+                *param_out = GL_NEAREST;
+                overridden = true;
+            } else if (pname == GL_TEXTURE_BASE_LEVEL || pname == GL_TEXTURE_MAX_LEVEL) {
+                *param_out = 0;
+                overridden = true;
+            }
+        }
+    }
+    pthread_mutex_unlock(&g_gl_lock);
+    return overridden;
+}
+
+static void hle_glTexParameterf(Cpu *c) {
+    GLenum target = U32(0), pname = U32(1);
+    GLfloat param = F32(0);
+    GLint override_i = 0;
+    bool reapply = false;
+    if (sanitize_depth_tex_param(target, pname, (GLint)(param + 0.5f), &override_i, &reapply)) {
+        param = (GLfloat)override_i;
+    }
+    g_gl.p_glTexParameterf(target, pname, param);
+    if (reapply) apply_depth_tex_safe_params(target);
+}
 static void hle_glTexParameterfv(Cpu *c) { g_gl.p_glTexParameterfv(U32(0), U32(1), (const GLfloat *)CPTR(2)); }
-static void hle_glTexParameteri(Cpu *c) { g_gl.p_glTexParameteri(U32(0), U32(1), I32(2)); }
+static void hle_glTexParameteri(Cpu *c) {
+    GLenum target = U32(0), pname = U32(1);
+    GLint param = I32(2);
+    GLint override_i = 0;
+    bool reapply = false;
+    if (sanitize_depth_tex_param(target, pname, param, &override_i, &reapply)) {
+        param = override_i;
+    }
+    g_gl.p_glTexParameteri(target, pname, param);
+    if (reapply) apply_depth_tex_safe_params(target);
+}
 static void hle_glTexSubImage2D(Cpu *c) {
     g_gl.p_glTexSubImage2D(U32(0), I32(1), I32(2), I32(3), I32(4), I32(5), U32(6), U32(7), STK_PTR(0));
 }
@@ -1980,6 +2578,11 @@ static void hle_glFlush(Cpu *c) { (void)c; if (g_gl.p_glFlush) g_gl.p_glFlush();
 static void hle_glClear(Cpu *c) {
     GLbitfield m = U32(0);
     if ((m & GL_STENCIL_BUFFER_BIT) != 0u) g_pending_d24s8_stencil_clear = false;
+    if ((m & GL_DEPTH_BUFFER_BIT) != 0u && g_guest_draw_fbo != 0) {
+        pthread_mutex_lock(&g_gl_lock);
+        fbo_mark_depth_written_locked(g_guest_draw_fbo);
+        pthread_mutex_unlock(&g_gl_lock);
+    }
     g_gl.p_glClear(m);
     gl_trace_log_clear(m, trace_poll_err());
 }
